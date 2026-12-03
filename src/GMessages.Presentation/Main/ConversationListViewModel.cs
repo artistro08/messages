@@ -173,14 +173,14 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
     // The clock runs only while the grid shows cards.
     private void SetCardClock()
     {
-        bool run = _pinnedApart && _pinnedCards;
-        if (run == (_cardClock is not null))
+        bool clockNeeded = _pinnedApart && _pinnedCards;
+        if (clockNeeded == (_cardClock is not null))
         {
             return;
         }
 
         _cardClock?.Dispose();
-        _cardClock = run ? _time.CreateTimer(_ => _post(RefreshCardTimes), null, CardClockTick, CardClockTick) : null;
+        _cardClock = clockNeeded ? _time.CreateTimer(_ => _post(RefreshCardTimes), null, CardClockTick, CardClockTick) : null;
     }
 
     // The cards show "4 min", so their times change each minute.
@@ -243,9 +243,9 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
 
         if (Rows.Count == 0 && Pinned.Count == 0)
         {
-            foreach (ConversationInfo c in _store.CachedConversations())
+            foreach (ConversationInfo conversation in _store.CachedConversations())
             {
-                Apply(c, live: false);
+                Apply(conversation, live: false);
             }
         }
 
@@ -256,16 +256,16 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
             (IReadOnlyList<ConversationInfo> page, Cursor? next) = await _store.LoadFolderAsync(_folder, null, CancellationToken.None);
 
             // The rows stay the same objects, so the selection and the scroll position survive the refresh.
-            HashSet<string> listed = [.. page.Select(c => c.Id)];
+            HashSet<string> listed = [.. page.Select(conversation => conversation.Id)];
             HashSet<string> kept   = [.. listed, .. _changedMidLoad];
             DropUnlisted(Pinned, kept);
             DropUnlisted(Rows, kept);
 
             _paged.Clear();
             _paged.UnionWith(listed);
-            foreach (ConversationInfo c in page)
+            foreach (ConversationInfo conversation in page)
             {
-                Apply(c, live: false);
+                Apply(conversation, live: false);
             }
 
             SetNext(next);
@@ -304,19 +304,14 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
     /// </returns>
     public async Task<bool> LoadMoreAsync()
     {
-        if (IsLoading)
-        {
-            return false;
-        }
-
-        if (_next is null)
+        if (IsLoading || _next is null)
         {
             return false;
         }
 
         // The set must hold the rows from before the page. The load raises live updates that add the rows of the page
         // before the load returns.
-        HashSet<string> shown = [.. Pinned.Select(r => r.Id), .. Rows.Select(r => r.Id)];
+        HashSet<string> shown = [.. InScreenOrder.Select(row => row.Id)];
 
         bool loaded = false;
         IsLoading   = true;
@@ -324,23 +319,23 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
         {
             (IReadOnlyList<ConversationInfo> page, Cursor? next) = await _store.LoadFolderAsync(_folder, _next, CancellationToken.None);
 
-            bool isNew = false;
-            foreach (ConversationInfo c in page)
+            bool listsNew = false;
+            foreach (ConversationInfo conversation in page)
             {
-                isNew |= _paged.Add(c.Id);
+                listsNew |= _paged.Add(conversation.Id);
             }
 
-            foreach (ConversationInfo c in page)
+            foreach (ConversationInfo conversation in page)
             {
-                Apply(c, live: false);
-                if (!shown.Contains(c.Id))
+                Apply(conversation, live: false);
+                if (!shown.Contains(conversation.Id))
                 {
-                    Find(c.Id)?.MarkPaged();
+                    Find(conversation.Id)?.MarkPaged();
                 }
             }
 
             // The placeholder rows leave only after the rows of the page are in, so the list does not jump up.
-            SetNext(isNew ? next : null);
+            SetNext(listsNew ? next : null);
             loaded = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -359,9 +354,9 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
 
     private void SetNext(Cursor? next)
     {
-        bool had = HasMorePages;
-        _next    = next;
-        if (had != HasMorePages)
+        bool hadMorePages = HasMorePages;
+        _next             = next;
+        if (hadMorePages != HasMorePages)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMorePages)));
         }
@@ -386,31 +381,27 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
         _cardClock?.Dispose();
     }
 
-    // =========================================================================
-    // LIVE UPDATES
-    // =========================================================================
-
     // The load of a page raises live updates too. Thus an update does not animate before the first load ends or during
     // a load.
-    private void OnConversationChanged(object? sender, ConversationInfo c)
+    private void OnConversationChanged(object? sender, ConversationInfo conversation)
     {
         // Only a new message keeps a row that the page does not list. A mark-read keeps no row of a deleted chat.
-        if (IsLoading && (Find(c.Id) is not { } row || c.LastMessageTime > row.LastMessageTime))
+        if (IsLoading && (Find(conversation.Id) is not { } row || conversation.LastMessageTime > row.LastMessageTime))
         {
-            _changedMidLoad.Add(c.Id);
+            _changedMidLoad.Add(conversation.Id);
         }
 
-        Apply(c, live: _hasLoaded && !IsLoading);
+        Apply(conversation, live: _hasLoaded && !IsLoading);
     }
 
     private void OnResynced(object? sender, EventArgs e) => _post(() => _ = LoadAsync());
 
     // A live change raises RowsChanging first, so the view animates it.
-    private void Apply(ConversationInfo c, bool live)
+    private void Apply(ConversationInfo conversation, bool live)
     {
-        ConversationRowViewModel? existing = Find(c.Id);
+        ConversationRowViewModel? existing = Find(conversation.Id);
 
-        if (!BelongsHere(c))
+        if (!BelongsHere(conversation))
         {
             if (existing is not null)
             {
@@ -422,25 +413,25 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
         }
 
         DateTimeOffset now = _time.GetLocalNow();
-        string draft       = ChatFormat.DraftLine(_store.Draft(c.Id), _store.DraftFiles(c.Id));
+        string draft       = ChatFormat.DraftLine(_store.Draft(conversation.Id), _store.DraftFiles(conversation.Id));
 
         if (existing is null)
         {
-            var row                                           = new ConversationRowViewModel(c, now, _store.LiveUnreadTexts(c.Id), draft);
-            ObservableCollection<ConversationRowViewModel> to = ListFor(row);
+            var row                                             = new ConversationRowViewModel(conversation, now, _store.LiveUnreadTexts(conversation.Id), draft);
+            ObservableCollection<ConversationRowViewModel> list = ListFor(row);
             row.ShowCards(_pinnedCards);
 
             RowsChanging?.Invoke(this, live);
-            to.Insert(TargetIndex(to, row, null), row);
+            list.Insert(TargetIndex(list, row, null), row);
             return;
         }
 
-        DateTimeOffset before = existing.LastMessageTime;
-        existing.Update(c, now, _store.LiveUnreadTexts(c.Id), draft);
+        DateTimeOffset previousTime = existing.LastMessageTime;
+        existing.Update(conversation, now, _store.LiveUnreadTexts(conversation.Id), draft);
         Place(existing, live);
 
         // The time of the newest message tells a new message. The same text again is a new message too.
-        if (live && existing.ShowsCard && existing.LastMessageTime > before && Pinned.Contains(existing))
+        if (live && existing.ShowsCard && existing.LastMessageTime > previousTime && Pinned.Contains(existing))
         {
             CardMessageArrived?.Invoke(this, existing);
         }
@@ -449,12 +440,12 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
     // The row shows the draft, or the newest message again, and does not move.
     private void OnDraftChanged(object? sender, string conversationId)
     {
-        if (_store.Find(conversationId) is not { } c || Find(conversationId) is null)
+        if (_store.Find(conversationId) is not { } conversation || Find(conversationId) is null)
         {
             return;
         }
 
-        Apply(c, live: false);
+        Apply(conversation, live: false);
     }
 
     // A row moves to the other collection when the phone pins or unpins it, or when PinnedApart changes.
@@ -498,21 +489,20 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
 
     private ObservableCollection<ConversationRowViewModel> ListOf(ConversationRowViewModel row) => Pinned.Contains(row) ? Pinned : Rows;
 
-    private bool BelongsHere(ConversationInfo c) => _folder switch
+    private bool BelongsHere(ConversationInfo conversation) => _folder switch
     {
-        ConversationFolder.Inbox       => c.IsMainView,
-        ConversationFolder.Archived    => c.Status is ConversationStatus.Archived or ConversationStatus.KeepArchived,
-        ConversationFolder.SpamBlocked => c.Status is ConversationStatus.SpamFolder or ConversationStatus.BlockedFolder,
+        ConversationFolder.Inbox       => conversation.IsMainView,
+        ConversationFolder.Archived    => conversation.Status is ConversationStatus.Archived or ConversationStatus.KeepArchived,
+        ConversationFolder.SpamBlocked => conversation.Status is ConversationStatus.SpamFolder or ConversationStatus.BlockedFolder,
         _                              => throw new InvalidOperationException($"Unknown folder {_folder}."),
     };
 
-    private ConversationRowViewModel? Find(string id) =>
-        Pinned.FirstOrDefault(r => r.Id == id) ?? Rows.FirstOrDefault(r => r.Id == id);
+    private ConversationRowViewModel? Find(string id) => InScreenOrder.FirstOrDefault(row => row.Id == id);
 
     // A row goes after each row that sorts before it. A row with the same time stays above the new row.
     private static int TargetIndex(ObservableCollection<ConversationRowViewModel> list, ConversationRowViewModel row, ConversationRowViewModel? skip)
     {
-        int count = 0;
+        int index = 0;
         foreach (ConversationRowViewModel other in list)
         {
             if (other == skip)
@@ -520,18 +510,18 @@ public sealed class ConversationListViewModel : INotifyPropertyChanged, IDisposa
                 continue;
             }
 
-            bool before = other.IsPinned != row.IsPinned
+            bool sortsBefore = other.IsPinned != row.IsPinned
                 ? other.IsPinned
                 : other.LastMessageTime >= row.LastMessageTime;
 
-            if (!before)
+            if (!sortsBefore)
             {
                 break;
             }
 
-            count++;
+            index++;
         }
 
-        return count;
+        return index;
     }
 }

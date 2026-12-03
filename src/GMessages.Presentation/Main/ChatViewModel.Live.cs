@@ -12,33 +12,33 @@ public sealed partial class ChatViewModel
 {
     private static readonly CompositeFormat TypingFormat = CompositeFormat.Parse(ChatCopy.TypingFormat);
 
-    private void OnMessageArrived(object? sender, MessageArrivedEventArgs e)
+    private void OnMessageArrived(object? sender, MessageArrivedEventArgs arrival)
     {
-        ChatMessage m = e.Message;
-        if (m.ConversationId != ConversationId)
+        ChatMessage message = arrival.Message;
+        if (message.ConversationId != ConversationId)
         {
             return;
         }
 
         // A system line can start or stop the encryption, and thus the lock. Only the name change of a group shows as a
         // line.
-        if (m.Kind == MessageKind.Tombstone)
+        if (message.Kind == MessageKind.Tombstone)
         {
             IsEncrypted = _store.IsEncrypted(ConversationId);
             RefreshStatus(IsEncrypted, 0);
-            if (ChatFormat.IsHiddenLine(m))
+            if (ChatFormat.IsHiddenLine(message))
             {
                 return;
             }
         }
 
         // Only a message new to this PC animates in. The phone also sends the recent history of a chat as live
-        // messages. It does so on a catch-up and after Start chat opens a chat. That history animated in as a second
-        // load, 1 bubble at a time. Now it goes in with no animation, in time order.
-        MessageBubbleViewModel? bubble = FindBubble(m);
+        // messages, on a catch-up and after Start chat opens a chat. That history goes in with no animation, in time
+        // order.
+        MessageBubbleViewModel? bubble = FindBubble(message);
         if (bubble is not null)
         {
-            bubble.Update(m);
+            bubble.Update(message);
             Index(bubble);
         }
         else
@@ -46,37 +46,37 @@ public sealed partial class ChatViewModel
             // After a trim, a message older than the oldest bubble is a reaction or a status on a trimmed message. The
             // store saved it, and the older page puts it back in its place. Catch-up history before a trim still goes
             // in above.
-            if (_trimmed && _older is not null && Messages.Count > 0 && m.Time < Messages[0].SentAt)
+            if (_trimmed && _older is not null && Messages.Count > 0 && message.Time < Messages[0].SentAt)
             {
                 return;
             }
 
-            bubble = NewBubble(m);
-            if (e.IsNew && !e.IsOld)
+            bubble = NewBubble(message);
+            if (arrival.IsNew && !arrival.IsOld)
             {
                 MarkNewIfShown(bubble);
             }
 
-            int at = Messages.Count;
-            while (at > 0 && Messages[at - 1].Id.Length > 0 && Messages[at - 1].SentAt > m.Time)
+            int insertAt = Messages.Count;
+            while (insertAt > 0 && Messages[insertAt - 1].Id.Length > 0 && Messages[insertAt - 1].SentAt > message.Time)
             {
-                at--;
+                insertAt--;
             }
 
-            Messages.Insert(at, bubble);
+            Messages.Insert(insertAt, bubble);
         }
 
         RefreshAround(bubble);
 
-        if (!m.FromMe && m.ParticipantId == _typingParticipant)
+        if (!message.FromMe && message.ParticipantId == _typingParticipant)
         {
             StopTyping();
         }
 
         // The user sees the message in the focused chat, so the chat marks it read on the phone.
-        if (IsActive && !m.FromMe && m.Id.Length > 0)
+        if (IsActive && !message.FromMe && message.Id.Length > 0)
         {
-            _ = MarkReadAsync(m.Id);
+            _ = MarkReadAsync(message.Id);
         }
     }
 
@@ -91,25 +91,24 @@ public sealed partial class ChatViewModel
 
     // Each new message, mute and move of the conversation comes here. A property raises only when its value changes,
     // except after a rename or a new avatar, when every property raises.
-    private void OnConversationChanged(object? sender, ConversationInfo c)
+    private void OnConversationChanged(object? sender, ConversationInfo conversation)
     {
-        if (c.Id != ConversationId)
+        if (conversation.Id != ConversationId)
         {
             return;
         }
 
-        bool couldMute   = CanMute;
-        string wasHolder = DraftPlaceholder;
+        bool couldMute             = CanMute;
+        string previousPlaceholder = DraftPlaceholder;
 
-        // A rename or a new avatar changes the header. Only then do all the properties raise.
-        if (c.Name != Title || AvatarParts.Of(c) != _avatar)
+        if (conversation.Name != Title || AvatarParts.Of(conversation) != _avatar)
         {
-            ApplyConversation(c);
+            ApplyConversation(conversation);
         }
 
-        Conversation = c;
+        Conversation = conversation;
 
-        if (wasHolder != DraftPlaceholder)
+        if (previousPlaceholder != DraftPlaceholder)
         {
             Raise(nameof(DraftPlaceholder));
         }
@@ -122,9 +121,9 @@ public sealed partial class ChatViewModel
             RefreshStatus(encrypted, 0);
         }
 
-        if (IsMuted != c.IsMuted)
+        if (IsMuted != conversation.IsMuted)
         {
-            IsMuted = c.IsMuted;
+            IsMuted = conversation.IsMuted;
             Raise(nameof(IsMuted));
         }
 
@@ -134,32 +133,32 @@ public sealed partial class ChatViewModel
         }
 
         // A participant joined, left or got a new name. The sender, the avatar and the reactions of each bubble change.
-        if (!SameForBubbles(_bubblesFor, c))
+        if (!SameForBubbles(_bubblesFor, conversation))
         {
             RefreshBubbles();
         }
     }
 
     // A start shows the dots for 15 seconds at most. A stop hides them at once.
-    private void OnTypingChanged(object? sender, TypingEventArgs e)
+    private void OnTypingChanged(object? sender, TypingEventArgs typing)
     {
-        if (e.ConversationId != ConversationId)
+        if (typing.ConversationId != ConversationId)
         {
             return;
         }
 
-        if (!e.IsTyping)
+        if (!typing.IsTyping)
         {
             StopTyping();
             return;
         }
 
-        if (e.ParticipantId != _typingParticipant)
+        if (typing.ParticipantId != _typingParticipant)
         {
-            ShowTyper(e.ParticipantId);
+            ShowTyper(typing.ParticipantId);
         }
 
-        _typingParticipant = e.ParticipantId;
+        _typingParticipant = typing.ParticipantId;
         _typingUntil       = _time.GetUtcNow() + TypingTimeout;
         IsTyping           = true;
         _typingTimer.Change(TypingTimeout, Timeout.InfiniteTimeSpan);
@@ -169,14 +168,14 @@ public sealed partial class ChatViewModel
     // A one-on-one chat shows the avatar of the conversation, as in the header. Screen readers hear the name.
     private void ShowTyper(string participantId)
     {
-        ConversationInfo? c    = _store.Find(ConversationId);
-        ParticipantInfo? typer = c?.FindParticipant(participantId);
-        string name            = ChatFormat.SenderName(typer);
-        TypingName             = name.Length > 0 ? string.Format(CultureInfo.CurrentCulture, TypingFormat, name) : ChatCopy.Typing;
+        ConversationInfo? conversation = _store.Find(ConversationId);
+        ParticipantInfo? typer         = conversation?.FindParticipant(participantId);
+        string name                    = ChatFormat.SenderName(typer);
+        TypingName                     = name.Length > 0 ? string.Format(CultureInfo.CurrentCulture, TypingFormat, name) : ChatCopy.Typing;
 
-        if (c is { IsGroup: false })
+        if (conversation is { IsGroup: false })
         {
-            AvatarParts avatar = AvatarParts.Of(c);
+            AvatarParts avatar = AvatarParts.Of(conversation);
             TypingInitial      = avatar.Initial;
             TypingColor        = avatar.Color;
             TypingPhotoId      = avatar.PhotoId;

@@ -31,10 +31,6 @@ public sealed class LinkPreviewerTests
     private static HttpResponseMessage HtmlResponse(string html) =>
         FakeHttpHandler.Response(HttpStatusCode.OK, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
 
-    // =========================================================================
-    // LINKS AND ADDRESSES
-    // =========================================================================
-
     [TestMethod]
     [DataRow("see https://x.com.", "https://x.com/")]
     [DataRow("(see https://x.com/a)", "https://x.com/a")]
@@ -51,13 +47,9 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public void FirstLink_NoLink_Null() => Assert.IsNull(LinkPreviewer.FirstTextLink("no link here, ftp://x.com"));
 
-    // =========================================================================
-    // LINKS IN TEXT
-    // =========================================================================
-
     // Each link has the form "Start:Shown Text>Url". A space joins the links.
     private static string Links(string text) =>
-        string.Join(" ", LinkPreviewer.FindLinks(text).Select(l => $"{l.Start}:{text.Substring(l.Start, l.Length)}>{l.Url.AbsoluteUri}"));
+        string.Join(" ", LinkPreviewer.FindLinks(text).Select(link => $"{link.Start}:{text.Substring(link.Start, link.Length)}>{link.Url.AbsoluteUri}"));
 
     [TestMethod]
     [DataRow("see https://x.com.", "4:https://x.com>https://x.com/")]
@@ -181,14 +173,10 @@ public sealed class LinkPreviewerTests
         Assert.IsTrue(LinkPreviewer.IsPublic(IPAddress.Parse(address)));
     }
 
-    // =========================================================================
-    // PARSING
-    // =========================================================================
-
     [TestMethod]
     public void ParseHead_OgTags_EitherAttributeOrder()
     {
-        const string Html =
+        const string HeadHtml =
             """
             <head>
             <title>Fallback</title>
@@ -198,7 +186,7 @@ public sealed class LinkPreviewerTests
             </head>
             """;
 
-        (string title, string site, Uri? image, _) = LinkPreviewer.ParseHead(Html, Page)!.Value;
+        (string title, string site, Uri? image, _) = LinkPreviewer.ParseHead(HeadHtml, Page)!.Value;
 
         Assert.AreEqual("Og Title", title);
         Assert.AreEqual("example.com", site, "the site is the real host, never og:site_name");
@@ -292,6 +280,22 @@ public sealed class LinkPreviewerTests
     }
 
     [TestMethod]
+    public void ParseHead_EmptyImage_NoImage()
+    {
+        (_, _, Uri? image, _) = LinkPreviewer.ParseHead("<title>T</title><meta property=\"og:image\" content=\" \">", Page)!.Value;
+
+        Assert.IsNull(image);
+    }
+
+    [TestMethod]
+    public void ParseHead_EmptyOgImage_UsesOtherImageTag()
+    {
+        (_, _, Uri? image, _) = LinkPreviewer.ParseHead("<title>T</title><meta property=\"og:image\" content=\"\"><meta name=\"twitter:image\" content=\"/card.png\">", Page)!.Value;
+
+        Assert.AreEqual(new Uri(Page, "/card.png"), image);
+    }
+
+    [TestMethod]
     [DataRow("twitter:image")]
     [DataRow("twitter:image:src")]
     [DataRow("og:image:secure_url")]
@@ -324,10 +328,6 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public void ParseHead_NoTitle_Null() => Assert.IsNull(LinkPreviewer.ParseHead("<html><body>nothing</body></html>", Page));
 
-    // =========================================================================
-    // FETCHING
-    // =========================================================================
-
     // This page has the given bytes as its card image.
     private static FakeHttpHandler ImagePage(byte[] png) => new()
     {
@@ -352,7 +352,6 @@ public sealed class LinkPreviewerTests
         return output.ToArray();
     }
 
-    // The decoder gives the size and the format of the image.
     private static async Task<BitmapDecoder> DecodeAsync(byte[] bytes) =>
         await BitmapDecoder.CreateAsync(new MemoryStream(bytes, writable: false).AsRandomAccessStream());
 
@@ -645,7 +644,7 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public void IconCandidates_SiteThenParentDomains()
     {
-        static string Of(Uri? declared, string site) => string.Join(" | ", LinkPreviewer.IconCandidates(declared, new Uri(site)).Select(u => u.AbsoluteUri));
+        static string Of(Uri? declared, string site) => string.Join(" | ", LinkPreviewer.IconCandidates(declared, new Uri(site)).Select(candidate => candidate.AbsoluteUri));
 
         Assert.AreEqual(
             "https://support.google.com/i.png | https://support.google.com/favicon.ico | https://google.com/favicon.ico",
@@ -751,7 +750,7 @@ public sealed class LinkPreviewerTests
 
     /// <summary>
     /// A link that the system sends through a proxy gets no preview, so the previewer never bypasses the proxy of the
-    /// user. This rule came from a review fix.
+    /// user.
     /// </summary>
     [TestMethod]
     public async Task Get_SystemProxy_NoRequest()

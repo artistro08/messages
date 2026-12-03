@@ -14,6 +14,7 @@ using GMessages.Protocol.Tests.Pairing;
 using GMessages.Protocol.Tests.Session;
 using Google.Protobuf;
 using Microsoft.Extensions.Logging.Abstractions;
+using static GMessages.Protocol.Tests.Fakes.RecordedRequests;
 
 namespace GMessages.Protocol.Tests;
 
@@ -91,9 +92,6 @@ public class GmClientTests
     }
 
     private static void WaitUntil(Func<bool> condition, string what) => Assert.IsTrue(SpinWait.SpinUntil(condition, HangGuard), what);
-
-    private static ActionType ActionOf(RecordedRequest req) =>
-        OutgoingRPCData.Parser.ParseFrom(PbLiteSerializer.Deserialize<OutgoingRPCMessage>(req.Body).Data.MessageData).Action;
 
     private static string Text(IMessage message) => Encoding.UTF8.GetString(PbLiteSerializer.Serialize(message));
 

@@ -140,10 +140,11 @@ internal unsafe class XamlWindow
         ByHandle[Hwnd] = this;
         Open.Add(this);
 
-        // An elevated run blocks messages from Explorer, which runs at a lower level. The taskbar message must pass.
         if (kind == XamlWindowKind.Main)
         {
             ApplyMica();
+
+            // An elevated run blocks messages from Explorer, which runs at a lower level. The taskbar message must pass.
             _ = ChangeWindowMessageFilterEx(Hwnd, TaskbarButtonCreatedMessage, MsgFilterAllow, 0);
         }
         else
@@ -313,9 +314,14 @@ internal unsafe class XamlWindow
     /// <returns>The window's handle, or 0 when no open window shows it.</returns>
     public static nint HwndFor(XamlRoot? root)
     {
+        if (root is null)
+        {
+            return 0;
+        }
+
         foreach (XamlWindow window in Open)
         {
-            if (root is not null && ReferenceEquals(window.XamlRoot, root))
+            if (ReferenceEquals(window.XamlRoot, root))
             {
                 return window.Hwnd;
             }
@@ -323,10 +329,6 @@ internal unsafe class XamlWindow
 
         return 0;
     }
-
-    // =========================================================================
-    // MESSAGE LOOP
-    // =========================================================================
 
     /// <summary>
     /// Pumps the messages of every window until <see cref="ExitMessageLoop"/>. A key goes to <see cref="KeyPressed"/>
@@ -353,14 +355,14 @@ internal unsafe class XamlWindow
     /// </summary>
     public static void ExitMessageLoop() => PostQuitMessage(0);
 
-    // Gives the message to the keyboard handling of each island in turn, until an island takes it.
+    // Calls PreTranslateMessage (vtable slot 5) of each island until an island takes the message.
     private static bool PreTranslate(MSG* msg)
     {
         for (int i = 0; i < Open.Count; i++)
         {
-            nint native = Open[i]._sourceNative;
-            int handled = 0;
-            _ = ((delegate* unmanaged[Stdcall]<nint, MSG*, int*, int>)VTable(native, 5))(native, msg, &handled);
+            nint sourceNative = Open[i]._sourceNative;
+            int handled       = 0;
+            _ = ((delegate* unmanaged[Stdcall]<nint, MSG*, int*, int>)VTable(sourceNative, 5))(sourceNative, msg, &handled);
             if (handled != 0)
             {
                 return true;
@@ -392,12 +394,7 @@ internal unsafe class XamlWindow
         return args.Handled;
     }
 
-    // The open window with this handle, or null.
     private static XamlWindow? WindowOf(nint hwnd) => ByHandle.GetValueOrDefault(hwnd);
-
-    // =========================================================================
-    // SHOWING AND PLACING
-    // =========================================================================
 
     /// <summary>
     /// Shows the window and brings it to the front. After a <see cref="Maximize"/> call while hidden, the window shows
@@ -443,7 +440,6 @@ internal unsafe class XamlWindow
     {
     }
 
-    // XAML drew the first frame, so the window shows.
     private void OnFirstFrameRendered(object? sender, RenderedEventArgs e) => Uncloak();
 
     // Shows the cloaked window and stops the requests for frames. The first frame, the fallback after half a second or
@@ -552,10 +548,6 @@ internal unsafe class XamlWindow
         _ = DwmSetWindowAttribute(Hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &value, sizeof(int));
     }
 
-    // =========================================================================
-    // TITLE BAR
-    // =========================================================================
-
     /// <summary>
     /// Places the input of the title bar over its row, in client pixels. The title bar calls it after each change of
     /// its layout.
@@ -566,10 +558,6 @@ internal unsafe class XamlWindow
         _titleBar ??= new TitleBarInput(Hwnd, (hovered, pressed) => CaptionButtonsChanged?.Invoke(this, (hovered, pressed)));
         _titleBar.Update(layout);
     }
-
-    // =========================================================================
-    // WINDOW PROCEDURE
-    // =========================================================================
 
     private static void RegisterClass()
     {
@@ -782,10 +770,6 @@ internal unsafe class XamlWindow
         _resizeManager?.NotifyLayoutCompleted();
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     private void CloseLightDismissPopups()
     {
         if (XamlRoot is not { } root)
@@ -802,7 +786,6 @@ internal unsafe class XamlWindow
         }
     }
 
-    // Fills the client area with the island.
     private void ResizeIsland()
     {
         if (_island == 0)
@@ -915,6 +898,5 @@ internal unsafe class XamlWindow
         return Marshal.QueryInterface(native, in iid, out nint result) == 0 ? result : 0;
     }
 
-    // Gets a function pointer from the vtable of a COM object.
     private static nint VTable(nint comObject, int slot) => (*(nint**)comObject)[slot];
 }

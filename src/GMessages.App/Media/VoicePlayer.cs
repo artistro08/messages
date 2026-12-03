@@ -34,7 +34,6 @@ public sealed record VoiceRequest(string Key, byte[] Audio, TimeSpan Length, dou
 /// </remarks>
 internal sealed class VoicePlayer : IDisposable
 {
-    // How often a message that plays gets its played share.
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(100);
 
     private readonly DispatcherQueue _queue;
@@ -88,17 +87,13 @@ internal sealed class VoicePlayer : IDisposable
         }
 
         _show = request.Show;
-        MediaPlaybackSession session = _player.PlaybackSession;
-        if (request.SeekTo is { } share)
-        {
-            session.Position = Duration() * share;
-        }
-        else
+        if (request.SeekTo is not { } share)
         {
             Play(!_playing);
             return;
         }
 
+        _player.PlaybackSession.Position = Duration() * share;
         ShowState();
     }
 

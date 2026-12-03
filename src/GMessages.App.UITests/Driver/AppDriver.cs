@@ -111,10 +111,6 @@ public sealed class AppDriver : IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // WINDOWS AND ELEMENTS
-    // =========================================================================
-
     /// <summary>
     /// Waits for an app window whose title starts with <paramref name="titleStartsWith"/>.
     /// </summary>
@@ -312,10 +308,6 @@ public sealed class AppDriver : IAsyncDisposable
             () => $"'{automationId}' never read '{expected}'; last text: '{last}'.");
     }
 
-    // =========================================================================
-    // PROCESS
-    // =========================================================================
-
     /// <summary>
     /// Asks the app to quit with <c>Messages.exe --quit</c>, then waits for the app to exit.
     /// </summary>
@@ -349,15 +341,7 @@ public sealed class AppDriver : IAsyncDisposable
             }
         }
 
-        using var timeout = new CancellationTokenSource(QuitTimeout);
-        try
-        {
-            await _process.WaitForExitAsync(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            Assert.Fail($"The app (pid {_process.Id}) was still running {QuitTimeout.TotalSeconds:0} s after --quit.");
-        }
+        await WaitForExitAsync($"was still running {QuitTimeout.TotalSeconds:0} s after --quit");
     }
 
     /// <summary>
@@ -365,7 +349,9 @@ public sealed class AppDriver : IAsyncDisposable
     /// </summary>
     /// <returns>A task that completes when the app has exited.</returns>
     /// <exception cref="AssertFailedException">The app is still running after 10 s.</exception>
-    public async Task WaitForExitAsync()
+    public Task WaitForExitAsync() => WaitForExitAsync($"did not exit within {QuitTimeout.TotalSeconds:0} s");
+
+    private async Task WaitForExitAsync(string failure)
     {
         using var timeout = new CancellationTokenSource(QuitTimeout);
         try
@@ -374,7 +360,7 @@ public sealed class AppDriver : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            Assert.Fail($"The app (pid {_process.Id}) did not exit within {QuitTimeout.TotalSeconds:0} s.");
+            Assert.Fail($"The app (pid {_process.Id}) {failure}.");
         }
     }
 
@@ -475,10 +461,6 @@ public sealed class AppDriver : IAsyncDisposable
             }
         }
     }
-
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
 
     private Process Launch()
     {

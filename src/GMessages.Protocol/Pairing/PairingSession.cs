@@ -64,7 +64,6 @@ public sealed class PairingSession
     /// <summary>
     /// Starts a new attempt with a fresh random P-256 key.
     /// </summary>
-    /// <remarks>Ported from <c>NewPairingSession</c>.</remarks>
     /// <param name="destRegDevice">The phone to pair with.</param>
     /// <param name="time">The clock for the start time.</param>
     /// <returns>The session.</returns>
@@ -148,16 +147,16 @@ public sealed class PairingSession
     /// bytes of the auth key pick the emoji from the list of the confirmed verification code version. As in Go, the
     /// method keeps the server init before any check. It sets the next key before the version check.
     /// </remarks>
-    /// <param name="msg">The phone's server init container.</param>
+    /// <param name="container">The phone's server init container.</param>
     /// <returns>The emoji.</returns>
     /// <exception cref="InvalidDataException">The server init is invalid (Go's error text).</exception>
-    public string ProcessServerInit(GaiaPairingResponseContainer msg)
+    public string ProcessServerInit(GaiaPairingResponseContainer container)
     {
-        ArgumentNullException.ThrowIfNull(msg);
+        ArgumentNullException.ThrowIfNull(container);
 
-        ServerInit = msg;
+        ServerInit = container;
 
-        Ukey2Message message = Parse(Ukey2Message.Parser, msg.Data, "failed to unmarshal server init message");
+        Ukey2Message message = Parse(Ukey2Message.Parser, container.Data, "failed to unmarshal server init message");
         if (message.MessageType != Ukey2Message.Types.Type.ServerInit)
         {
             throw new InvalidDataException($"unexpected message type: {EnumName(Ukey2Message.Descriptor.EnumTypes[0], (int)message.MessageType)}");
@@ -171,7 +170,7 @@ public sealed class PairingSession
 
         if (serverInit.HandshakeCipher != Ukey2HandshakeCipher.P256Sha512)
         {
-            throw new InvalidDataException($"unexpected handshake cipher: {EnumName(UkeyReflection.Descriptor.EnumTypes.First(e => e.Name == "Ukey2HandshakeCipher"), (int)serverInit.HandshakeCipher)}");
+            throw new InvalidDataException($"unexpected handshake cipher: {EnumName(UkeyReflection.Descriptor.EnumTypes.First(type => type.Name == nameof(Ukey2HandshakeCipher)), (int)serverInit.HandshakeCipher)}");
         }
 
         if (serverInit.Random.Length != 32)
@@ -199,11 +198,11 @@ public sealed class PairingSession
             throw new InvalidDataException($"invalid server key: {ex.Message}", ex);
         }
 
-        byte[] authInfo  = [.. InitPayload, .. msg.Data.Span];
-        byte[] authKey   = Hkdf(sharedSecret, "UKEY2 v1 auth"u8.ToArray(), authInfo);
-        NextKey          = Hkdf(sharedSecret, "UKEY2 v1 next"u8.ToArray(), authInfo);
+        byte[] authInfo = [.. InitPayload, .. container.Data.Span];
+        byte[] authKey  = Hkdf(sharedSecret, "UKEY2 v1 auth"u8.ToArray(), authInfo);
+        NextKey         = Hkdf(sharedSecret, "UKEY2 v1 next"u8.ToArray(), authInfo);
 
-        return PairingEmojis.Pick(BinaryPrimitives.ReadUInt32BigEndian(authKey), msg.ConfirmedVerificationCodeVersion);
+        return PairingEmojis.Pick(BinaryPrimitives.ReadUInt32BigEndian(authKey), container.ConfirmedVerificationCodeVersion);
     }
 
     /// <summary>
@@ -244,7 +243,6 @@ public sealed class PairingSession
         }
     }
 
-    // Port of doHKDF: HKDF-SHA256 with 32 output bytes.
     private static byte[] Hkdf(byte[] key, byte[] salt, byte[] info) => HKDF.DeriveKey(HashAlgorithmName.SHA256, key, 32, salt, info);
 
     // A 33-byte coordinate must start with 0x00. The method removes that byte.
@@ -265,10 +263,10 @@ public sealed class PairingSession
     }
 
     // Gives the %v format of Go for a proto enum: the name, or the number for an unknown value.
-    private static string EnumName(EnumDescriptor descriptor, int value) =>
+    internal static string EnumName(EnumDescriptor descriptor, int value) =>
         descriptor.FindValueByNumber(value)?.Name ?? value.ToString(CultureInfo.InvariantCulture);
 
-    private static T Parse<T>(MessageParser<T> parser, ByteString data, string what) where T : IMessage<T>
+    private static T Parse<T>(MessageParser<T> parser, ByteString data, string errorPrefix) where T : IMessage<T>
     {
         try
         {
@@ -276,7 +274,7 @@ public sealed class PairingSession
         }
         catch (InvalidProtocolBufferException ex)
         {
-            throw new InvalidDataException($"{what}: {ex.Message}", ex);
+            throw new InvalidDataException($"{errorPrefix}: {ex.Message}", ex);
         }
     }
 }

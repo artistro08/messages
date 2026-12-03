@@ -63,16 +63,16 @@ public sealed partial class MediaThumb : UserControl
     {
         var view                = (MediaThumb)d;
         var part                = (MediaPart?)e.NewValue;
-        bool visual             = part is { Kind: MessageKind.Photo or MessageKind.Video };
+        bool hasPicture         = part is { Kind: MessageKind.Photo or MessageKind.Video };
         view.Picture.Background = null;
-        view.Icon.Visibility    = part is not null && !visual ? Visibility.Visible : Visibility.Collapsed;
-        if (part is not null && !visual)
+        view.Icon.Visibility    = part is not null && !hasPicture ? Visibility.Visible : Visibility.Collapsed;
+        if (part is not null && !hasPicture)
         {
             view.Icon.Glyph = MessageBubble.FileGlyph(part.Kind);
         }
 
-        TestHooks.ShowState(view, visual ? "Placeholder" : "Icon");
-        if (part is null || !visual || part.IsPending || (Application.Current as App)?.Media is not { } media)
+        TestHooks.ShowState(view, hasPicture ? "Placeholder" : "Icon");
+        if (part is null || !hasPicture || part.IsPending || (Application.Current as App)?.Media is not { } media)
         {
             return;
         }

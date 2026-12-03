@@ -4,7 +4,6 @@ using GMessages.Protocol.LongPoll;
 using GMessages.Protocol.Proto;
 using GMessages.Protocol.Tests.Fakes;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
 
 namespace GMessages.Protocol.Tests.LongPoll;
 
@@ -47,27 +46,14 @@ public class LongPollStreamReaderTests
         }
     }
 
-
-    private sealed class CollectingLogger : ILogger
-    {
-        public List<string> Messages { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Messages.Add(formatter(state, exception));
-    }
-
     private static byte[][] Pieces(string text, int size) => [.. Encoding.UTF8.GetBytes(text).Chunk(size)];
 
     private static async Task<List<LongPollingPayload>> ReadAllAsync(Stream body, ILogger? logger = null)
     {
         var result = new List<LongPollingPayload>();
-        await foreach (LongPollingPayload p in LongPollStreamReader.ReadAsync(body, TimeSpan.FromMinutes(1), TimeProvider.System, logger, CancellationToken.None))
+        await foreach (LongPollingPayload payload in LongPollStreamReader.ReadAsync(body, TimeSpan.FromMinutes(1), TimeProvider.System, logger, CancellationToken.None))
         {
-            result.Add(p);
+            result.Add(payload);
         }
 
         return result;
@@ -88,22 +74,22 @@ public class LongPollStreamReaderTests
 
         for (int i = 0; i < expected.Length; i++)
         {
-            LongPollingPayload p = actual[i];
+            LongPollingPayload payload = actual[i];
             switch (expected[i].GetProperty("kind").GetString())
             {
                 case "data":
-                    Assert.IsNotNull(p.Data);
-                    Assert.AreEqual(expected[i].GetProperty("responseId").GetString(), p.Data.ResponseID);
+                    Assert.IsNotNull(payload.Data);
+                    Assert.AreEqual(expected[i].GetProperty("responseId").GetString(), payload.Data.ResponseID);
                     break;
                 case "ack":
-                    Assert.IsNotNull(p.Ack);
-                    Assert.AreEqual(expected[i].GetProperty("count").GetInt32(), p.Ack.Count);
+                    Assert.IsNotNull(payload.Ack);
+                    Assert.AreEqual(expected[i].GetProperty("count").GetInt32(), payload.Ack.Count);
                     break;
                 case "heartbeat":
-                    Assert.IsNotNull(p.Heartbeat);
+                    Assert.IsNotNull(payload.Heartbeat);
                     break;
                 case "startRead":
-                    Assert.IsNotNull(p.StartRead);
+                    Assert.IsNotNull(payload.StartRead);
                     break;
                 default:
                     Assert.Fail("unknown kind in golden file");
@@ -218,9 +204,9 @@ public class LongPollStreamReaderTests
 
         Task read = Task.Run(async () =>
         {
-            await foreach (LongPollingPayload p in LongPollStreamReader.ReadAsync(stream, idle, time, null, CancellationToken.None))
+            await foreach (LongPollingPayload payload in LongPollStreamReader.ReadAsync(stream, idle, time, null, CancellationToken.None))
             {
-                result.Add(p);
+                result.Add(payload);
             }
         });
 

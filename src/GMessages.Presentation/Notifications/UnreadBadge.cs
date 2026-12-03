@@ -34,7 +34,7 @@ public sealed class UnreadBadge(Func<IEnumerable<ConversationInfo>> conversation
     {
         ArgumentNullException.ThrowIfNull(conversations);
 
-        return conversations.Count(c => c.Unread && c.IsMainView && !c.IsMuted);
+        return conversations.Count(conversation => conversation.Unread && conversation.IsMainView && !conversation.IsMuted);
     }
 
     /// <summary>

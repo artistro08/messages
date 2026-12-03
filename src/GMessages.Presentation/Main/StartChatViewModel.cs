@@ -112,11 +112,11 @@ public sealed class StartChatViewModel : INotifyPropertyChanged
             IMessagingClient client = _store.RequireClient();
 
             ListTopContactsResponse top = await client.ListTopContactsAsync(CancellationToken.None);
-            _top = [.. top.Contacts.Select(c => new ContactRowViewModel(c))];
+            _top = [.. top.Contacts.Select(contact => new ContactRowViewModel(contact))];
             Refresh();
 
             ListContactsResponse all = await client.ListContactsAsync(CancellationToken.None);
-            _all    = [.. all.Contacts.Select(c => new ContactRowViewModel(c))];
+            _all    = [.. all.Contacts.Select(contact => new ContactRowViewModel(contact))];
             _loaded = true;
             Refresh();
         }
@@ -135,25 +135,25 @@ public sealed class StartChatViewModel : INotifyPropertyChanged
     /// Picks a person, or removes the person from the chips when the person is already picked.
     /// </summary>
     /// <remarks>A pick of the "Send to" row clears the query.</remarks>
-    /// <param name="c">The row.</param>
-    public void Toggle(ContactRowViewModel c)
+    /// <param name="row">The row.</param>
+    public void Toggle(ContactRowViewModel row)
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(row);
 
-        ContactRowViewModel? picked = Selected.FirstOrDefault(s => s.Number == c.Number);
+        ContactRowViewModel? picked = Selected.FirstOrDefault(selected => selected.Number == row.Number);
         if (picked is not null)
         {
             Selected.Remove(picked);
         }
         else
         {
-            Selected.Add(c);
+            Selected.Add(row);
         }
 
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanStart)));
 
         // A picked person leaves the list, because the chip shows the person. A removed person comes back.
-        if (c.IsSendTo)
+        if (row.IsSendTo)
         {
             Query = string.Empty;
         }
@@ -217,9 +217,9 @@ public sealed class StartChatViewModel : INotifyPropertyChanged
         IMessagingClient client = _store.RequireClient();
 
         var request = new GetOrCreateConversationRequest();
-        foreach (ContactRowViewModel c in Selected)
+        foreach (ContactRowViewModel picked in Selected)
         {
-            request.Numbers.Add(new ContactNumber { MysteriousInt = 2, Number = c.Number, Number2 = c.Number });
+            request.Numbers.Add(new ContactNumber { MysteriousInt = 2, Number = picked.Number, Number2 = picked.Number });
         }
 
         GetOrCreateConversationResponse response = await client.GetOrCreateConversationAsync(request, CancellationToken.None);
@@ -247,20 +247,20 @@ public sealed class StartChatViewModel : INotifyPropertyChanged
     {
         string query              = _query.Trim();
         string digits             = ContactRowViewModel.DigitsOf(query);
-        HashSet<string> topIds    = [.. _top.Select(c => c.Number)];
-        HashSet<string> pickedIds = [.. Selected.Select(c => c.Number)];
+        HashSet<string> topIds    = [.. _top.Select(row => row.Number)];
+        HashSet<string> pickedIds = [.. Selected.Select(row => row.Number)];
 
         IEnumerable<ContactRowViewModel> matches = _top
-            .Concat(_all.Where(c => !topIds.Contains(c.Number)))
-            .Where(c => !pickedIds.Contains(c.Number))
-            .Where(c => query.Length == 0
-                || c.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (digits.Length > 0 && c.Digits.Contains(digits, StringComparison.Ordinal)));
+            .Concat(_all.Where(row => !topIds.Contains(row.Number)))
+            .Where(row => !pickedIds.Contains(row.Number))
+            .Where(row => query.Length == 0
+                || row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || (digits.Length > 0 && row.Digits.Contains(digits, StringComparison.Ordinal)));
 
         List<ContactRowViewModel> rows = [];
         if (query.Any(char.IsAsciiDigit) || query.Contains('@', StringComparison.Ordinal))
         {
-            rows.Add(Results.FirstOrDefault(r => r.IsSendTo && r.Number == query) ?? new ContactRowViewModel(query));
+            rows.Add(Results.FirstOrDefault(row => row.IsSendTo && row.Number == query) ?? new ContactRowViewModel(query));
         }
 
         rows.AddRange(matches);
@@ -288,10 +288,10 @@ public sealed class StartChatViewModel : INotifyPropertyChanged
                 continue;
             }
 
-            int at = Results.IndexOf(rows[i]);
-            if (at >= 0)
+            int shownAt = Results.IndexOf(rows[i]);
+            if (shownAt >= 0)
             {
-                Results.Move(at, i);
+                Results.Move(shownAt, i);
             }
             else
             {

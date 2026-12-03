@@ -1,4 +1,6 @@
 using System.Net;
+using GMessages.Protocol.PbLite;
+using GMessages.Protocol.Proto;
 
 namespace GMessages.Protocol.Tests.Fakes;
 
@@ -11,6 +13,20 @@ namespace GMessages.Protocol.Tests.Fakes;
 /// <param name="Body">The request body bytes. The array is empty when the request has no body.</param>
 /// <param name="At">The request time from the handler clock.</param>
 internal sealed record RecordedRequest(HttpMethod Method, string Url, Dictionary<string, string> Headers, byte[] Body, DateTimeOffset At);
+
+/// <summary>
+/// Reads recorded requests.
+/// </summary>
+internal static class RecordedRequests
+{
+    /// <summary>
+    /// Decodes the RPC action of a recorded SendMessage request.
+    /// </summary>
+    /// <param name="request">A request whose body is a PBLite <see cref="OutgoingRPCMessage"/>.</param>
+    /// <returns>The action of the request.</returns>
+    public static ActionType ActionOf(RecordedRequest request) =>
+        OutgoingRPCData.Parser.ParseFrom(PbLiteSerializer.Deserialize<OutgoingRPCMessage>(request.Body).Data.MessageData).Action;
+}
 
 /// <summary>
 /// An <see cref="HttpMessageHandler"/> that records every request and answers from a script.
@@ -43,18 +59,18 @@ internal sealed class FakeHttpHandler : HttpMessageHandler
     /// <returns>The response.</returns>
     public static HttpResponseMessage Response(HttpStatusCode status, string? contentType = null, byte[]? body = null, params string[] setCookies)
     {
-        var res = new HttpResponseMessage(status) { Content = new ByteArrayContent(body ?? []) };
+        var response = new HttpResponseMessage(status) { Content = new ByteArrayContent(body ?? []) };
         if (contentType is not null)
         {
-            res.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+            response.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
         }
 
         foreach (string cookie in setCookies)
         {
-            res.Headers.TryAddWithoutValidation("Set-Cookie", cookie);
+            response.Headers.TryAddWithoutValidation("Set-Cookie", cookie);
         }
 
-        return res;
+        return response;
     }
 
     /// <inheritdoc/>
@@ -62,17 +78,17 @@ internal sealed class FakeHttpHandler : HttpMessageHandler
     {
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // NonValidated keeps the raw header strings, as they go on the wire.
-        foreach (var h in request.Headers.NonValidated)
+        foreach (var header in request.Headers.NonValidated)
         {
-            headers[h.Key] = h.Value.ToString();
+            headers[header.Key] = header.Value.ToString();
         }
 
         byte[] body = [];
         if (request.Content is not null)
         {
-            foreach (var h in request.Content.Headers.NonValidated.Where(h => !h.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)))
+            foreach (var header in request.Content.Headers.NonValidated.Where(header => !header.Key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase)))
             {
-                headers[h.Key] = h.Value.ToString();
+                headers[header.Key] = header.Value.ToString();
             }
 
             body = await request.Content.ReadAsByteArrayAsync(cancellationToken);

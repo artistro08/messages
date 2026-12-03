@@ -442,10 +442,6 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
         private set => Set(ref _isLoadingOlder, value, nameof(IsLoadingOlder));
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     private MessageBubbleViewModel AddPending(ChatMessage pending)
     {
         MessageBubbleViewModel bubble = NewBubble(pending);
@@ -478,21 +474,21 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
             return kept;
         }
 
-        if (bubble is not { FromMe: true, Media: { MediaId.Length: > 0, Key.Length: > 0 } m })
+        if (bubble is not { FromMe: true, Media: { MediaId.Length: > 0, Key.Length: > 0 } media })
         {
             return null;
         }
 
-        var echoed = new OutgoingMedia([], m.Name, m.Mime)
+        var echoed = new OutgoingMedia([], media.Name, media.Mime)
         {
             Uploaded = new MediaContent
             {
-                Format        = MediaFormatsMap.FromMime(m.Mime),
-                MediaID       = m.MediaId,
-                MediaName     = m.Name,
-                Size          = m.Size,
-                DecryptionKey = Google.Protobuf.ByteString.CopyFrom(m.Key),
-                MimeType      = m.Mime,
+                Format        = MediaFormatsMap.FromMime(media.Mime),
+                MediaID       = media.MediaId,
+                MediaName     = media.Name,
+                Size          = media.Size,
+                DecryptionKey = Google.Protobuf.ByteString.CopyFrom(media.Key),
+                MimeType      = media.Mime,
             },
         };
         _outgoing[bubble] = echoed;
@@ -512,56 +508,57 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // The ID matches first. Then the temporary ID matches a bubble sent from here.
-    private MessageBubbleViewModel? FindBubble(ChatMessage m) =>
-        ById(m.Id) ?? (m.TmpId.Length > 0 && _byTmpId.TryGetValue(m.TmpId, out MessageBubbleViewModel? b) && b.TmpId == m.TmpId ? b : null);
+    private MessageBubbleViewModel? FindBubble(ChatMessage message) =>
+        ById(message.Id)
+        ?? (message.TmpId.Length > 0 && _byTmpId.TryGetValue(message.TmpId, out MessageBubbleViewModel? bubble) && bubble.TmpId == message.TmpId ? bubble : null);
 
     private MessageBubbleViewModel? ById(string id) =>
-        id.Length > 0 && _byId.TryGetValue(id, out MessageBubbleViewModel? b) && b.Id == id ? b : null;
+        id.Length > 0 && _byId.TryGetValue(id, out MessageBubbleViewModel? bubble) && bubble.Id == id ? bubble : null;
 
-    private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs change)
     {
-        if (e.Action == NotifyCollectionChangedAction.Reset)
+        if (change.Action == NotifyCollectionChangedAction.Reset)
         {
             _byId.Clear();
             _byTmpId.Clear();
-            foreach (MessageBubbleViewModel b in Messages)
+            foreach (MessageBubbleViewModel bubble in Messages)
             {
-                Index(b);
+                Index(bubble);
             }
 
             return;
         }
 
-        foreach (MessageBubbleViewModel b in e.OldItems ?? Array.Empty<MessageBubbleViewModel>())
+        foreach (MessageBubbleViewModel bubble in change.OldItems ?? Array.Empty<MessageBubbleViewModel>())
         {
-            if (_byId.TryGetValue(b.Id, out MessageBubbleViewModel? byId) && byId == b)
+            if (_byId.TryGetValue(bubble.Id, out MessageBubbleViewModel? byId) && byId == bubble)
             {
-                _byId.Remove(b.Id);
+                _byId.Remove(bubble.Id);
             }
 
-            if (_byTmpId.TryGetValue(b.TmpId, out MessageBubbleViewModel? byTmp) && byTmp == b)
+            if (_byTmpId.TryGetValue(bubble.TmpId, out MessageBubbleViewModel? byTmpId) && byTmpId == bubble)
             {
-                _byTmpId.Remove(b.TmpId);
+                _byTmpId.Remove(bubble.TmpId);
             }
         }
 
-        foreach (MessageBubbleViewModel b in e.NewItems ?? Array.Empty<MessageBubbleViewModel>())
+        foreach (MessageBubbleViewModel bubble in change.NewItems ?? Array.Empty<MessageBubbleViewModel>())
         {
-            Index(b);
+            Index(bubble);
         }
     }
 
     // Call it again when an echo gives the bubble its ID. The first bubble with an ID keeps the ID.
-    private void Index(MessageBubbleViewModel b)
+    private void Index(MessageBubbleViewModel bubble)
     {
-        if (b.Id.Length > 0)
+        if (bubble.Id.Length > 0)
         {
-            _byId.TryAdd(b.Id, b);
+            _byId.TryAdd(bubble.Id, bubble);
         }
 
-        if (b.TmpId.Length > 0)
+        if (bubble.TmpId.Length > 0)
         {
-            _byTmpId.TryAdd(b.TmpId, b);
+            _byTmpId.TryAdd(bubble.TmpId, bubble);
         }
     }
 
@@ -573,16 +570,16 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
         _pageShown = true;
         List<MessageBubbleViewModel> wanted  = [];
         HashSet<MessageBubbleViewModel> keep = [];
-        foreach (ChatMessage m in page.Where(m => !ChatFormat.IsHiddenLine(m)))
+        foreach (ChatMessage message in page.Where(message => !ChatFormat.IsHiddenLine(message)))
         {
-            MessageBubbleViewModel? bubble = FindBubble(m);
+            MessageBubbleViewModel? bubble = FindBubble(message);
             if (bubble is null || keep.Contains(bubble))
             {
-                bubble = NewBubble(m);
+                bubble = NewBubble(message);
             }
             else
             {
-                bubble.Update(m);
+                bubble.Update(message);
                 Index(bubble);
             }
 
@@ -590,10 +587,10 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
             keep.Add(bubble);
         }
 
-        DateTimeOffset? newest         = page.Count > 0 ? page.Max(m => m.Time) : null;
+        DateTimeOffset? newest         = page.Count > 0 ? page.Max(message => message.Time) : null;
         MessageBubbleViewModel[] newer = [.. Messages
-            .Where(b => !keep.Contains(b) && (b.Id.Length == 0 || b.SentAt > newest))
-            .OrderBy(b => b.SentAt)];
+            .Where(bubble => !keep.Contains(bubble) && (bubble.Id.Length == 0 || bubble.SentAt > newest))
+            .OrderBy(bubble => bubble.SentAt)];
         wanted.AddRange(newer);
         keep.UnionWith(newer);
 
@@ -628,18 +625,18 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
         RefreshBubbles();
     }
 
-    private void ApplyConversation(ConversationInfo? c)
+    private void ApplyConversation(ConversationInfo? conversation)
     {
-        if (c is null)
+        if (conversation is null)
         {
             return;
         }
 
-        AvatarParts avatar = AvatarParts.Of(c);
+        AvatarParts avatar = AvatarParts.Of(conversation);
         _avatar            = avatar;
-        Conversation       = c;
-        IsMuted            = c.IsMuted;
-        Title              = c.Name;
+        Conversation       = conversation;
+        IsMuted            = conversation.IsMuted;
+        Title              = conversation.Name;
         Initial            = avatar.Initial;
         AvatarColor        = avatar.Color;
         PhotoId            = avatar.PhotoId;
@@ -650,7 +647,7 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // The bubble gets the conversation, so it can tell which reaction is mine.
-    private MessageBubbleViewModel NewBubble(ChatMessage m) => new(m, _store.Find(ConversationId));
+    private MessageBubbleViewModel NewBubble(ChatMessage message) => new(message, _store.Find(ConversationId));
 
     // A bubble that the chat sends or gets live animates in. Before the first page shows, the fade of the chat covers
     // it.
@@ -666,14 +663,14 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     // change to the conversation calls it.
     private void RefreshBubbles()
     {
-        ConversationInfo? c = _store.Find(ConversationId);
-        bool encrypted      = _store.IsEncrypted(ConversationId);
-        _bubblesFor         = c;
+        ConversationInfo? conversation = _store.Find(ConversationId);
+        bool encrypted                 = _store.IsEncrypted(ConversationId);
+        _bubblesFor                    = conversation;
 
-        RefreshGroups(c, 0, Messages.Count - 1);
-        RefreshQuotes(c);
+        RefreshGroups(conversation, 0, Messages.Count - 1);
+        RefreshQuotes(conversation);
         RefreshStatus(encrypted, 0);
-        RefreshPreviews(c);
+        RefreshPreviews(conversation);
         IsEncrypted = encrypted;
     }
 
@@ -683,58 +680,63 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     // participants since the last full refresh also refreshes all the bubbles.
     private void RefreshAround(MessageBubbleViewModel bubble)
     {
-        ConversationInfo? c = _store.Find(ConversationId);
-        int at              = Messages.IndexOf(bubble);
-        if (at < 0 || !SameForBubbles(_bubblesFor, c))
+        ConversationInfo? conversation = _store.Find(ConversationId);
+        int index                      = Messages.IndexOf(bubble);
+        if (index < 0 || !SameForBubbles(_bubblesFor, conversation))
         {
             RefreshBubbles();
             return;
         }
 
         // The status moves from the last real bubble before to the newest bubble. It skips each system line between.
-        bool encrypted = _store.IsEncrypted(ConversationId);
-        int from       = Messages.Count - 2;
-        while (from > 0 && Messages[from].IsSystemLine)
+        bool encrypted  = _store.IsEncrypted(ConversationId);
+        int statusStart = Messages.Count - 2;
+        while (statusStart > 0 && Messages[statusStart].IsSystemLine)
         {
-            from--;
+            statusStart--;
         }
 
-        RefreshGroups(c, at - 1, at + 1);
-        RefreshQuotes(c);
-        RefreshStatus(encrypted, Math.Min(from, at));
-        RefreshPreviews(c);
+        RefreshGroups(conversation, index - 1, index + 1);
+        RefreshQuotes(conversation);
+        RefreshStatus(encrypted, Math.Min(statusStart, index));
+        RefreshPreviews(conversation);
         IsEncrypted = encrypted;
     }
 
     // Tells whether 2 copies of the conversation show the bubbles the same. The group flag, the participants and the
     // outgoing ID must match. The participants carry the names, the colors and the flag for me.
-    private static bool SameForBubbles(ConversationInfo? a, ConversationInfo? b) =>
-        ReferenceEquals(a, b)
-        || (a is not null && b is not null && a.IsGroup == b.IsGroup && a.DefaultOutgoingId == b.DefaultOutgoingId && a.Participants.SequenceEqual(b.Participants));
+    private static bool SameForBubbles(ConversationInfo? before, ConversationInfo? after) =>
+        ReferenceEquals(before, after)
+        || (before is not null && after is not null
+            && before.IsGroup == after.IsGroup
+            && before.DefaultOutgoingId == after.DefaultOutgoingId
+            && before.Participants.SequenceEqual(after.Participants));
 
     // Asks 1 time for each link for the preview card of each bubble, only in an inbox chat. Spam, blocked, archived and
     // unknown chats get no preview, so the chat never fetches the link of a stranger. A link in a received message
     // waits for the setting. The card of the phone can come in a later update. The chat then asks again with it.
-    private void RefreshPreviews(ConversationInfo? c)
+    private void RefreshPreviews(ConversationInfo? conversation)
     {
-        if (_previews is null || c is not { IsMainView: true })
+        if (_previews is null || conversation is not { IsMainView: true })
         {
             return;
         }
 
-        bool received = _showReceivedPreviews?.Invoke() ?? true;
-        foreach (MessageBubbleViewModel b in Messages)
+        bool showReceived = _showReceivedPreviews?.Invoke() ?? true;
+        foreach (MessageBubbleViewModel bubble in Messages)
         {
-            if ((b.FromMe || received) && b.LinkUrl is { } url)
+            if ((!bubble.FromMe && !showReceived) || bubble.LinkUrl is not { } url)
             {
-                // The card of the phone counts only for the same link, so a card never shows under another link.
-                LinkPreviewData? phone = b.PhonePreview is { } p && LinkPreviewer.SameLink(url, p.Url) ? p : null;
-                if (b.PreviewAskedFor != url || (phone is not null && !b.PreviewAskedWithPhone))
-                {
-                    b.PreviewAskedFor       = url;
-                    b.PreviewAskedWithPhone = phone is not null;
-                    _ = LoadPreviewAsync(_previews, b, url, phone);
-                }
+                continue;
+            }
+
+            // The card of the phone counts only for the same link, so a card never shows under another link.
+            LinkPreviewData? phone = bubble.PhonePreview is { } phoneCard && LinkPreviewer.SameLink(url, phoneCard.Url) ? phoneCard : null;
+            if (bubble.PreviewAskedFor != url || (phone is not null && !bubble.PreviewAskedWithPhone))
+            {
+                bubble.PreviewAskedFor       = url;
+                bubble.PreviewAskedWithPhone = phone is not null;
+                _ = LoadPreviewAsync(_previews, bubble, url, phone);
             }
         }
     }
@@ -765,38 +767,35 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     // bubbles from 1 index to another change, clamped to the list.
     // ponytail: "Yesterday" and the weekday are worked out at refresh, so they stay as they were past midnight until
     // the next full refresh.
-    private void RefreshGroups(ConversationInfo? c, int from, int to)
+    private void RefreshGroups(ConversationInfo? conversation, int from, int to)
     {
-        bool isGroup       = c is { IsGroup: true };
+        bool isGroup       = conversation is { IsGroup: true };
         int end            = Math.Min(to, Messages.Count - 1);
         DateTimeOffset now = _time.GetLocalNow();
 
         for (int i = Math.Max(0, from); i <= end; i++)
         {
-            MessageBubbleViewModel b       = Messages[i];
-            bool first                     = i == 0 || !SameGroup(Messages[i - 1], b);
-            bool last                      = i == Messages.Count - 1 || !SameGroup(b, Messages[i + 1]);
-            ParticipantInfo? sender        = c?.FindParticipant(b.ParticipantId);
+            MessageBubbleViewModel bubble  = Messages[i];
+            bool first                     = i == 0 || !SameGroup(Messages[i - 1], bubble);
+            bool last                      = i == Messages.Count - 1 || !SameGroup(bubble, Messages[i + 1]);
+            ParticipantInfo? sender        = conversation?.FindParticipant(bubble.ParticipantId);
             string name                    = ChatFormat.SenderName(sender);
-            bool lane                      = isGroup && !b.FromMe;
+            bool lane                      = isGroup && !bubble.FromMe;
             MessageBubbleViewModel? before = PreviousReal(i);
-            bool stamped                   = !b.IsSystemLine && (before is null ? _older is null : b.SentAt - before.SentAt >= StampGap);
-            string stamp                   = stamped ? ChatFormat.StampTime(TimeZoneInfo.ConvertTime(b.SentAt, _time.LocalTimeZone), now, CultureInfo.CurrentCulture) : string.Empty;
+            bool stamped                   = !bubble.IsSystemLine && (before is null ? _older is null : bubble.SentAt - before.SentAt >= StampGap);
+            string stamp                   = stamped ? ChatFormat.StampTime(TimeZoneInfo.ConvertTime(bubble.SentAt, _time.LocalTimeZone), now, CultureInfo.CurrentCulture) : string.Empty;
 
-            // The name takes the color of the letter circle of the sender. The conversation tells which reaction is
-            // mine.
-            b.SetGroup(first, last, lane, lane && first && name.Length > 0 ? name : null, AvatarParts.ColorOf(sender), ChatFormat.Initial(name), b.ParticipantId, stamp);
-            b.SetConversation(c);
+            bubble.SetGroup(first, last, lane, lane && first && name.Length > 0 ? name : null, AvatarParts.ColorOf(sender), ChatFormat.Initial(name), bubble.ParticipantId, stamp);
+            bubble.SetConversation(conversation);
         }
 
-        // The nearest bubble above that is not a system line, or null at the top of the list.
-        MessageBubbleViewModel? PreviousReal(int at)
+        MessageBubbleViewModel? PreviousReal(int index)
         {
-            for (int j = at - 1; j >= 0; j--)
+            for (int i = index - 1; i >= 0; i--)
             {
-                if (!Messages[j].IsSystemLine)
+                if (!Messages[i].IsSystemLine)
                 {
-                    return Messages[j];
+                    return Messages[i];
                 }
             }
 
@@ -804,14 +803,17 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
         }
 
         // A system line, such as a group rename, breaks a group.
-        static bool SameGroup(MessageBubbleViewModel a, MessageBubbleViewModel b) =>
-            !a.IsSystemLine && !b.IsSystemLine && a.FromMe == b.FromMe && (a.FromMe || a.ParticipantId == b.ParticipantId) && b.SentAt - a.SentAt <= GroupGap;
+        static bool SameGroup(MessageBubbleViewModel earlier, MessageBubbleViewModel later) =>
+            !earlier.IsSystemLine && !later.IsSystemLine
+            && earlier.FromMe == later.FromMe
+            && (earlier.FromMe || earlier.ParticipantId == later.ParticipantId)
+            && later.SentAt - earlier.SentAt <= GroupGap;
     }
 
     // A quote comes from the bubbles that show, else from the store, else it reads "Original message" with no sender.
     // The store answers from memory or from the database. The chat asks the store 1 time for each bubble, only while
     // its quote is empty.
-    private void RefreshQuotes(ConversationInfo? c)
+    private void RefreshQuotes(ConversationInfo? conversation)
     {
         // The reply chip names its sender as the quotes do, so it follows the same names.
         if (_replyingTo is not null)
@@ -819,16 +821,16 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
             Raise(nameof(ReplyingToSender));
         }
 
-        foreach (MessageBubbleViewModel b in Messages.Where(b => b.HasQuote))
+        foreach (MessageBubbleViewModel bubble in Messages.Where(bubble => bubble.HasQuote))
         {
-            if (ById(b.ReplyToId) is { } shown)
+            if (ById(bubble.ReplyToId) is { } shown)
             {
-                b.SetQuote(ChatFormat.SenderName(c?.FindParticipant(shown.ParticipantId)), shown.Text, shown.Media);
+                bubble.SetQuote(ChatFormat.SenderName(conversation?.FindParticipant(shown.ParticipantId)), shown.Text, shown.Media);
             }
-            else if (b.QuoteText.Length == 0)
+            else if (bubble.QuoteText.Length == 0)
             {
-                b.SetQuote(string.Empty, ChatCopy.OriginalMessage);
-                _ = LookUpQuoteAsync(b, b.ReplyToId);
+                bubble.SetQuote(string.Empty, ChatCopy.OriginalMessage);
+                _ = LookUpQuoteAsync(bubble, bubble.ReplyToId);
             }
         }
     }
@@ -857,13 +859,13 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     // has no lock. Only the bubbles from an index to the end change.
     private void RefreshStatus(bool encrypted, int from)
     {
-        MessageBubbleViewModel? newest = Messages.LastOrDefault(b => !b.IsSystemLine);
+        MessageBubbleViewModel? newest = Messages.LastOrDefault(bubble => !bubble.IsSystemLine);
 
         for (int i = Math.Max(0, from); i < Messages.Count; i++)
         {
-            MessageBubbleViewModel b = Messages[i];
-            bool isNewest            = b == newest;
-            b.SetStatus(isNewest, isNewest && b.FromMe ? ChatFormat.StatusText(b.Status) : string.Empty, encrypted && b.IsRcs);
+            MessageBubbleViewModel bubble = Messages[i];
+            bool isNewest                 = bubble == newest;
+            bubble.SetStatus(isNewest, isNewest && bubble.FromMe ? ChatFormat.StatusText(bubble.Status) : string.Empty, encrypted && bubble.IsRcs);
         }
     }
 

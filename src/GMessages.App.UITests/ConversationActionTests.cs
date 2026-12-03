@@ -418,10 +418,6 @@ public sealed class ConversationActionTests : UiTest
         WaitForGone("Main.ActionError");
     }
 
-    // =========================================================================
-    // CHAT HEADER AND DETAILS
-    // =========================================================================
-
     /// <summary>
     /// The ⋮ button in the chat header, named More options, opens the menu of Ann. Details is first, then her
     /// actions. A right-click on the header opens the same menu.
@@ -584,10 +580,6 @@ public sealed class ConversationActionTests : UiTest
         Assert.AreEqual(ConversationActionStatus.BlockAndReport, Server.Phone.ConversationUpdates[0].Action);
     }
 
-    // =========================================================================
-    // SHORTCUTS
-    // =========================================================================
-
     /// <summary>
     /// Ctrl + Shift + o in the message box opens the Details of the open chat.
     /// </summary>
@@ -705,10 +697,6 @@ public sealed class ConversationActionTests : UiTest
         App.Find("Row.c-spam");
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     // Opens the chat of a row from the list. The chat puts the cursor in the message box, and the keys go there.
     private async Task OpenChatAsync(string rowId)
     {
@@ -756,18 +744,7 @@ public sealed class ConversationActionTests : UiTest
         Thread.Sleep(500);
     }
 
-    private void Invoke(string automationId) => App.Find(automationId).Patterns.Invoke.Pattern.Invoke();
-
     private void WaitForUpdates(int count) =>
         Wait.Until(() => Server.Phone.ConversationUpdates.Count == count, AppDriver.DefaultTimeout,
             () => $"The phone got {Server.Phone.ConversationUpdates.Count} conversation updates, not {count}.");
-
-    // Finds a button of a dialog by its text.
-    private static AutomationElement DialogButton(AutomationElement dialog, string name)
-    {
-        AutomationElement? button = null;
-        Wait.Until(() => (button = AppDriver.Search(dialog, e => e.ControlType == ControlType.Button && AppDriver.SafeName(e) == name)) is not null,
-            AppDriver.DefaultTimeout, () => $"The dialog has no '{name}' button.");
-        return button!;
-    }
 }

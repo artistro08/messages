@@ -74,7 +74,6 @@ public sealed class ChatTests : UiTest
         }
     }
 
-    // Right-clicks the first word, near the left edge of the box.
     private static void RightClickFirstWord(AutomationElement draft)
     {
         System.Drawing.Rectangle box = draft.BoundingRectangle;
@@ -555,7 +554,6 @@ public sealed class ChatTests : UiTest
         return (first.MessageID, second.MessageID);
     }
 
-    // Turns the mouse wheel over the list, a few notches at a time, until the condition is true.
     private static void ScrollUntil(int notches, Func<bool> done, string failure)
     {
         Wait.Until(
@@ -593,15 +591,14 @@ public sealed class ChatTests : UiTest
     {
         FlaUI.Core.ITextRange range = App.Find("Bubble." + id).Patterns.Text.Pattern.DocumentRange;
         string text                 = range.GetText(-1);
-        int at                      = text.IndexOf(word, StringComparison.Ordinal);
-        range.MoveEndpointByUnit(FlaUI.Core.Definitions.TextPatternRangeEndpoint.End, FlaUI.Core.Definitions.TextUnit.Character, at + word.Length - text.Length);
-        range.MoveEndpointByUnit(FlaUI.Core.Definitions.TextPatternRangeEndpoint.Start, FlaUI.Core.Definitions.TextUnit.Character, at);
+        int wordStart               = text.IndexOf(word, StringComparison.Ordinal);
+        range.MoveEndpointByUnit(FlaUI.Core.Definitions.TextPatternRangeEndpoint.End, FlaUI.Core.Definitions.TextUnit.Character, wordStart + word.Length - text.Length);
+        range.MoveEndpointByUnit(FlaUI.Core.Definitions.TextPatternRangeEndpoint.Start, FlaUI.Core.Definitions.TextUnit.Character, wordStart);
         return range.GetBoundingRectangles()[0];
     }
 
     private static System.Drawing.Point Middle(System.Drawing.Rectangle word) => new(word.Left + (word.Width / 2), word.Top + (word.Height / 2));
 
-    // A point on the first letter of the word.
     private static System.Drawing.Point Start(System.Drawing.Rectangle word) => new(word.Left + 2, word.Top + (word.Height / 2));
 
     // The pixel row near the top of a word is above its letters, so it shows the highlight or the plain bubble. The
@@ -613,10 +610,10 @@ public sealed class ChatTests : UiTest
         Wait.Until(
             () =>
             {
-                System.Drawing.Rectangle text = App.Find("Bubble." + id).BoundingRectangle;
-                System.Drawing.Rectangle at   = WordBounds(id, word);
+                System.Drawing.Rectangle text    = App.Find("Bubble." + id).BoundingRectangle;
+                System.Drawing.Rectangle wordBox = WordBounds(id, word);
                 back = PixelAt(text.Left - 4, text.Top + (text.Height / 2));
-                top  = PixelAt(at.Left + (at.Width / 2), at.Top + 2);
+                top  = PixelAt(wordBox.Left + (wordBox.Width / 2), wordBox.Top + 2);
 
                 // The plain bubble is not exactly 1 color, so a small difference is not a highlight.
                 int difference = Math.Abs(top.R - back.R) + Math.Abs(top.G - back.G) + Math.Abs(top.B - back.B);
@@ -624,12 +621,6 @@ public sealed class ChatTests : UiTest
             },
             AppDriver.DefaultTimeout,
             () => $"'{word}' showed {top} on a bubble of {back}, so it was {(highlighted ? "not " : string.Empty)}highlighted.");
-    }
-
-    private static System.Drawing.Color PixelAt(int x, int y)
-    {
-        using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(x, y, 1, 1));
-        return capture.Bitmap.GetPixel(0, 0);
     }
 
     // The paste into the message box shows what the copy holds.
@@ -764,13 +755,9 @@ public sealed class ChatTests : UiTest
         Wait.Until(() => App.TryFind("Contact.0") is null || !AppDriver.SafeName(App.TryFind("Contact.0")).Contains("Ann Lee", StringComparison.Ordinal),
             AppDriver.DefaultTimeout, () => "Ann stayed in the list after being picked.");
         System.Drawing.Rectangle box = chip.BoundingRectangle;
-        using (FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(box.Left - 6, box.Top + (box.Height / 2), 4, 1)))
-        using (FlaUI.Core.Capturing.CaptureImage inside = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(box.Left + 6, box.Top + (box.Height / 2), 1, 1)))
-        {
-            System.Drawing.Color pane = capture.Bitmap.GetPixel(0, 0);
-            System.Drawing.Color fill = inside.Bitmap.GetPixel(0, 0);
-            Assert.AreNotEqual(pane.ToArgb(), fill.ToArgb(), $"The chip's fill ({fill}) is the pane's ({pane}).");
-        }
+        System.Drawing.Color pane = PixelAt(box.Left - 6, box.Top + (box.Height / 2));
+        System.Drawing.Color fill = PixelAt(box.Left + 6, box.Top + (box.Height / 2));
+        Assert.AreNotEqual(pane.ToArgb(), fill.ToArgb(), $"The chip's fill ({fill}) is the pane's ({pane}).");
 
         chip.Click();
         Wait.Until(() => App.TryFind("StartChat.Chip.0") is null && AppDriver.SafeName(App.TryFind("Contact.0")).Contains("Ann Lee", StringComparison.Ordinal),
@@ -1444,10 +1431,6 @@ public sealed class ChatTests : UiTest
         WaitForDraft("see you at 5");
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     // Counts the bubbles that have animated in so far. The app logs each entrance by message ID.
     private int AnimatedCount() =>
         ReadLog().Split('\n').Count(line => line.Contains("Bubble animated in (", StringComparison.Ordinal));
@@ -1540,8 +1523,8 @@ public sealed class ChatTests : UiTest
             {
                 while (clock.ElapsedMilliseconds < 800)
                 {
-                    (double d, double l) = Read();
-                    samples.Add((clock.Elapsed.TotalMilliseconds, d, l));
+                    (double draftLuma, double lighter) = Read();
+                    samples.Add((clock.Elapsed.TotalMilliseconds, draftLuma, lighter));
                     Thread.Sleep(1);
                 }
             }
@@ -1588,9 +1571,9 @@ public sealed class ChatTests : UiTest
         int? recorded = null;
         Wait.Until(() =>
         {
-            int? y    = BubbleTop(list, watched);
-            bool same = y is not null && y == recorded;
-            recorded  = y;
+            int? top  = BubbleTop(list, watched);
+            bool same = top is not null && top == recorded;
+            recorded  = top;
             return same;
         }, TimeSpan.FromSeconds(1), () => $"{watched} never settled on screen (last top: {recorded?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "gone"}).");
 
@@ -1600,8 +1583,8 @@ public sealed class ChatTests : UiTest
         DateTime? until     = null;
         while (until is null || DateTime.UtcNow < until)
         {
-            int? y   = BubbleTop(list, watched);
-            bool any = AnyBubble(list);
+            int? bubbleTop = BubbleTop(list, watched);
+            bool any       = AnyBubble(list);
 
             // UI Automation can see the list with no rows for a moment while the page goes in.
             // The screen never stops showing the rows. Frames that were captured every 8 ms around six such
@@ -1610,13 +1593,13 @@ public sealed class ChatTests : UiTest
             string mark = "";
             if (!any)
             {
-                (any, y) = Settled(() => (AnyBubble(list), BubbleTop(list, watched)));
-                mark     = "~";
+                (any, bubbleTop) = Settled(() => (AnyBubble(list), BubbleTop(list, watched)));
+                mark             = "~";
             }
 
-            samples.Add((y?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "off") + mark);
+            samples.Add((bubbleTop?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "off") + mark);
             Assert.IsTrue(any, $"The list showed no bubbles during the older page's arrival. Samples: {string.Join(" ", samples)}.");
-            Assert.IsTrue(y is { } top && Math.Abs(top - recorded!.Value) <= 4,
+            Assert.IsTrue(bubbleTop is { } top && Math.Abs(top - recorded!.Value) <= 4,
                 $"{watched} moved from y={recorded} during the older page's arrival. Samples: {string.Join(" ", samples)}.");
 
             if (until is null && App.TryFind("Chat.LoadingOlder") is null)
@@ -1705,24 +1688,10 @@ public sealed class ChatTests : UiTest
     // wrap more. The tests look for particular lines.
     private bool Shows(string prefix, int line) => Bubbles().Any(b => b.Id == $"Bubble.{prefix}{line}");
 
-    // Returns the oldest line among the bubbles in the list, or int.MaxValue when the list has none.
     private int OldestShown(string prefix) =>
         Bubbles().Select(b => b.Id.StartsWith("Bubble." + prefix, StringComparison.Ordinal) && int.TryParse(b.Id.AsSpan(7 + prefix.Length), out int line) ? line : int.MaxValue)
             .DefaultIfEmpty(int.MaxValue)
             .Min();
-
-    // Asserts that the message list sits on its newest message. The list must be less than 1 px short of its end,
-    // so no bottom fade or arrow shows.
-    private void AssertAtNewest(string what)
-    {
-        AutomationElement list = App.Find("Chat.Messages");
-        var scroll             = list.Patterns.Scroll.Pattern;
-        double viewSize        = scroll.VerticalViewSize.ValueOrDefault;
-        double viewport        = list.BoundingRectangle.Height;
-        double scrollable      = viewSize is > 0 and < 100 ? viewport * 100 / viewSize - viewport : 0;
-        double shortBy         = (100 - scroll.VerticalScrollPercent.ValueOrDefault) / 100 * scrollable;
-        Assert.IsTrue(shortBy < 1, $"{what} left the list {shortBy:0.0} px short of the newest message.");
-    }
 
     // Opens the main window and the chat of Ann, and waits for her three messages.
     private async Task OpenAnnAsync()
@@ -1737,7 +1706,6 @@ public sealed class ChatTests : UiTest
         Wait.Until(() => App.Find("Chat.Draft").Properties.HasKeyboardFocus.ValueOrDefault, AppDriver.DefaultTimeout, () => "Opening Ann's chat didn't focus the message box.");
     }
 
-    // Waits for the message box to hold the text.
     private void WaitForDraft(string text)
     {
         string? last = null;
@@ -1762,7 +1730,6 @@ public sealed class ChatTests : UiTest
         Keyboard.Type(VirtualKeyShort.RETURN);
     }
 
-    // Returns the bubbles in the open chat from top to bottom, each with its AutomationId and text.
     private List<(string Id, string Text)> Bubbles()
     {
         AutomationElement? list = App.TryFind("Chat.Messages");
@@ -1784,7 +1751,6 @@ public sealed class ChatTests : UiTest
         }
     }
 
-    // Returns the "Not sent" button of the failed bubble, or null.
     private AutomationElement? FindRetry() =>
         App.TryFind("Chat.Messages") is { } list ? AppDriver.Search(list, e => AppDriver.SafeName(e) == ChatCopy.NotSentRetry) : null;
 

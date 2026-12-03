@@ -27,19 +27,22 @@ public sealed class ConversationDetailsViewModel
     /// <summary>
     /// Reads the state of the dialog from a conversation.
     /// </summary>
-    /// <param name="c">The conversation.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="c"/> is null.</exception>
-    public ConversationDetailsViewModel(ConversationInfo c)
+    /// <param name="conversation">The conversation.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="conversation"/> is null.</exception>
+    public ConversationDetailsViewModel(ConversationInfo conversation)
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
-        AvatarParts header                       = AvatarParts.Of(c);
-        IReadOnlyList<ConversationMenuItem> menu = ConversationMenu.For(c, inHeader: true);
+        AvatarParts header                       = AvatarParts.Of(conversation);
+        IReadOnlyList<ConversationMenuItem> menu = ConversationMenu.For(conversation, inHeader: true);
+        AvatarParts? oneOnOneAvatar              = conversation.IsGroup ? null : header;
 
-        // The dialog shows only the people that the phone shows. A conversation also lists hidden people. Google
-        // Messages never shows old copies of the number of the owner, "Unknown sender" or people who left a group.
-        People   = [.. c.Participants.Where(p => !p.IsMe && p.IsVisible).Select(p => RowOf(p, c.IsGroup ? null : header))];
-        IsMuted  = c.IsMuted;
+        // A conversation also lists hidden people. Google Messages never shows old copies of the number of the owner,
+        // "Unknown sender" or people who left a group.
+        People   = [.. conversation.Participants
+            .Where(participant => !participant.IsMe && participant.IsVisible)
+            .Select(participant => RowOf(participant, oneOnOneAvatar))];
+        IsMuted  = conversation.IsMuted;
         CanMute  = menu.Contains(ConversationMenuItem.Mute) || menu.Contains(ConversationMenuItem.Unmute);
         CanBlock = menu.Contains(ConversationMenuItem.BlockAndReport);
     }
@@ -64,17 +67,17 @@ public sealed class ConversationDetailsViewModel
     /// </summary>
     public bool CanBlock { get; }
 
-    private static PersonRow RowOf(ParticipantInfo p, AvatarParts? oneOnOne)
+    private static PersonRow RowOf(ParticipantInfo participant, AvatarParts? oneOnOneAvatar)
     {
-        string number = p.FormattedNumber ?? p.Number;
-        string name   = string.IsNullOrEmpty(p.FullName) ? number : p.FullName;
+        string number = participant.FormattedNumber ?? participant.Number;
+        string name   = string.IsNullOrEmpty(participant.FullName) ? number : participant.FullName;
 
         // With no saved name, the number shows only as the name.
         return new PersonRow(
             name,
             name == number ? string.Empty : number,
-            oneOnOne?.Initial ?? ChatFormat.Initial(ChatFormat.SenderName(p)),
-            oneOnOne?.Color ?? AvatarParts.ColorOf(p),
-            p.Id);
+            oneOnOneAvatar?.Initial ?? ChatFormat.Initial(ChatFormat.SenderName(participant)),
+            oneOnOneAvatar?.Color ?? AvatarParts.ColorOf(participant),
+            participant.Id);
     }
 }

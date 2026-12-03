@@ -90,12 +90,12 @@ public class GmHttpClientTests
         string cookie = "SID=v; Expires=Fri, 30 Oct 2026 15:07:55 GMT; Path=/";
         rig.Handler.Respond = (_, _) => FakeHttpHandler.Response(HttpStatusCode.OK, "application/json+protobuf", "[]"u8.ToArray(), cookie);
 
-        using HttpResponseMessage a = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
-        using HttpResponseMessage b = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
+        using HttpResponseMessage first  = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
+        using HttpResponseMessage second = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
         Assert.AreEqual(1, log.Messages.Count(m => m.StartsWith("Cookies set by", StringComparison.Ordinal)));
 
         cookie = "SID=v; Expires=Sat, 31 Oct 2026 15:07:55 GMT; Path=/";
-        using HttpResponseMessage c = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
+        using HttpResponseMessage third = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
         Assert.AreEqual(2, log.Messages.Count(m => m.StartsWith("Cookies set by", StringComparison.Ordinal)));
     }
 
@@ -113,9 +113,9 @@ public class GmHttpClientTests
             "[]"u8.ToArray(),
             "A=v; Max-Age=9223372036854775807; Path=/");
 
-        using HttpResponseMessage res = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
+        using HttpResponseMessage response = await rig.Client.PostAsync(new Uri("https://messages.google.com/x/Ping"), RelayBody, GmContentType.PbLite, false, CancellationToken.None);
 
-        Assert.AreEqual(HttpStatusCode.OK, res.StatusCode);
+        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
         Assert.IsTrue(log.Messages.Any(m => m == "Cookies set by /x/Ping: A (expires ?)"), string.Join("\n", log.Messages));
     }
 
@@ -128,9 +128,9 @@ public class GmHttpClientTests
         Rig rig = CreateRig(new Dictionary<string, string>(GoCookies));
         rig.Handler.Respond = (_, _) =>
         {
-            HttpResponseMessage res          = FakeHttpHandler.Response(HttpStatusCode.OK, "application/x-protobuf", new byte[16]);
-            res.Content.Headers.ContentLength = GmHttpClient.MaxApiBodyBytes + 1;
-            return res;
+            HttpResponseMessage response          = FakeHttpHandler.Response(HttpStatusCode.OK, "application/x-protobuf", new byte[16]);
+            response.Content.Headers.ContentLength = GmHttpClient.MaxApiBodyBytes + 1;
+            return response;
         };
 
         await Assert.ThrowsExactlyAsync<InvalidDataException>(
@@ -189,21 +189,21 @@ public class GmHttpClientTests
     public void Endpoints_Production_MatchGoPaths()
     {
         var go = Golden.Load("http").GetProperty("paths");
-        GmEndpoints e = GmEndpoints.Production;
+        GmEndpoints endpoints = GmEndpoints.Production;
         var expected = new Dictionary<string, Uri>
         {
-            ["messagesBase"]          = e.MessagesBase,
-            ["googleAuthentication"]  = e.Authentication,
-            ["uploadMedia"]           = e.UploadMedia,
-            ["receiveMessages"]       = e.ReceiveMessages,
-            ["sendMessage"]           = e.SendMessage,
-            ["ackMessages"]           = e.AckMessages,
-            ["receiveMessagesGoogle"] = e.ReceiveMessagesGoogle,
-            ["sendMessageGoogle"]     = e.SendMessageGoogle,
-            ["ackMessagesGoogle"]     = e.AckMessagesGoogle,
-            ["signInGaia"]            = e.SignInGaia,
-            ["registerRefresh"]       = e.RegisterRefresh,
-            ["config"]                = e.Config,
+            ["messagesBase"]          = endpoints.MessagesBase,
+            ["googleAuthentication"]  = endpoints.Authentication,
+            ["uploadMedia"]           = endpoints.UploadMedia,
+            ["receiveMessages"]       = endpoints.ReceiveMessages,
+            ["sendMessage"]           = endpoints.SendMessage,
+            ["ackMessages"]           = endpoints.AckMessages,
+            ["receiveMessagesGoogle"] = endpoints.ReceiveMessagesGoogle,
+            ["sendMessageGoogle"]     = endpoints.SendMessageGoogle,
+            ["ackMessagesGoogle"]     = endpoints.AckMessagesGoogle,
+            ["signInGaia"]            = endpoints.SignInGaia,
+            ["registerRefresh"]       = endpoints.RegisterRefresh,
+            ["config"]                = endpoints.Config,
         };
 
         // The client does not use these 5 Go paths. The QR relay pairing is not ported.

@@ -63,7 +63,7 @@ public sealed class ToastMemory(int capacity)
     {
         ArgumentNullException.ThrowIfNull(toast);
 
-        _recent.RemoveAll(t => t.Tag == toast.Tag && t.Group == toast.Group);
+        _recent.RemoveAll(shown => shown.Tag == toast.Tag && shown.Group == toast.Group);
         _recent.Add(toast);
         if (_recent.Count > capacity)
         {
@@ -79,7 +79,7 @@ public sealed class ToastMemory(int capacity)
     /// <returns>The toast, or null when the toast is not a recent toast.</returns>
     public ShownToast? Snooze(string? tag, string group)
     {
-        if (_recent.Find(t => t.Tag == tag && t.Group == group) is not { } toast)
+        if (_recent.Find(shown => shown.Tag == tag && shown.Group == group) is not { } toast)
         {
             return null;
         }
@@ -115,8 +115,8 @@ public sealed class ToastMemory(int capacity)
     /// <param name="group">The conversation ID.</param>
     public void RemoveConversation(string group)
     {
-        _recent.RemoveAll(t => t.Group == group);
-        _snoozed.RemoveWhere(t => t.Group == group);
+        _recent.RemoveAll(toast => toast.Group == group);
+        _snoozed.RemoveWhere(toast => toast.Group == group);
     }
 
     /// <summary>

@@ -37,18 +37,18 @@ public sealed partial class ConversationDetailsDialog : ContentDialog
     /// Creates the dialog for a conversation.
     /// </summary>
     /// <param name="viewModel">Runs Mute and Unmute.</param>
-    /// <param name="c">The conversation, as the store holds it now.</param>
-    public ConversationDetailsDialog(MainViewModel viewModel, ConversationInfo c)
+    /// <param name="conversation">The conversation, as the store holds it now.</param>
+    public ConversationDetailsDialog(MainViewModel viewModel, ConversationInfo conversation)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
         _viewModel      = viewModel;
-        _conversationId = c.Id;
+        _conversationId = conversation.Id;
         InitializeComponent();
         Dialogs.UseFluentStyle(this);
 
-        var details = new ConversationDetailsViewModel(c);
+        var details = new ConversationDetailsViewModel(conversation);
 
         Title               = ChatCopy.Details;
         CloseButtonText     = ChatCopy.Close;

@@ -18,17 +18,17 @@ public static class NotificationXml
     /// message. The method removes the characters that XML cannot hold from the title and the body. Control characters
     /// and lone surrogates are examples.
     /// </remarks>
-    /// <param name="n">The toast content.</param>
+    /// <param name="content">The toast content.</param>
     /// <param name="avatarFileUri">A file URI for the avatar picture, or null for none.</param>
     /// <param name="sendIconUri">A file URI for the send button icon.</param>
     /// <returns>The toast XML.</returns>
-    public static string Build(NotificationContent n, string? avatarFileUri, string sendIconUri)
+    public static string Build(NotificationContent content, string? avatarFileUri, string sendIconUri)
     {
-        ArgumentNullException.ThrowIfNull(n);
+        ArgumentNullException.ThrowIfNull(content);
 
-        string id = Uri.EscapeDataString(n.Group);
+        string conversationId = Uri.EscapeDataString(content.Group);
 
-        var binding = new XElement("binding", new XAttribute("template", "ToastGeneric"), new XElement("text", XmlSafe(n.Title)), new XElement("text", XmlSafe(n.Body)));
+        var binding = new XElement("binding", new XAttribute("template", "ToastGeneric"), new XElement("text", XmlSafe(content.Title)), new XElement("text", XmlSafe(content.Body)));
 
         if (avatarFileUri is not null)
         {
@@ -36,7 +36,7 @@ public static class NotificationXml
         }
 
         // The attribution text is the small line that Windows shows under the body.
-        if (n.CodeCopied)
+        if (content.CodeCopied)
         {
             binding.Add(new XElement("text", new XAttribute("placement", "attribution"), ChatCopy.CodeCopied));
         }
@@ -44,7 +44,7 @@ public static class NotificationXml
         // The reply button belongs to the text input through hint-inputId and gets its icon from imageUri.
         // The app has its own Snooze, because the system Snooze cannot use the length setting without a picker.
         // The toast schema requires every <input> before the first <action>. Else Windows shows "New notification".
-        string about = $"conversation={id}&message={Uri.EscapeDataString(n.Tag)}";
+        string about = $"conversation={conversationId}&message={Uri.EscapeDataString(content.Tag)}";
         var actions  = new XElement("actions",
             new XElement("input", new XAttribute("id", "reply"), new XAttribute("type", "text"), new XAttribute("placeHolderContent", ChatCopy.Reply)),
             new XElement("action",
@@ -55,7 +55,7 @@ public static class NotificationXml
             new XElement("action", new XAttribute("activationType", "system"), new XAttribute("arguments", "dismiss"), new XAttribute("content", string.Empty)));
 
         var toast = new XElement("toast",
-            new XAttribute("launch", $"action=open&conversation={id}"),
+            new XAttribute("launch", $"action=open&conversation={conversationId}"),
             new XElement("visual", binding),
             actions);
 
@@ -81,19 +81,19 @@ public static class NotificationXml
     }
 
     // Removes the characters that XML cannot hold. A valid surrogate pair, such as an emoji, stays.
-    private static string XmlSafe(string s)
+    private static string XmlSafe(string text)
     {
-        var kept = new StringBuilder(s.Length);
+        var kept = new StringBuilder(text.Length);
 
-        for (int i = 0; i < s.Length; i++)
+        for (int i = 0; i < text.Length; i++)
         {
-            if (XmlConvert.IsXmlChar(s[i]))
+            if (XmlConvert.IsXmlChar(text[i]))
             {
-                kept.Append(s[i]);
+                kept.Append(text[i]);
             }
-            else if (i + 1 < s.Length && XmlConvert.IsXmlSurrogatePair(s[i + 1], s[i]))
+            else if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i]))
             {
-                kept.Append(s, i, 2);
+                kept.Append(text, i, 2);
                 i++;
             }
         }

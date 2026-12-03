@@ -769,10 +769,6 @@ public sealed class ChatViewModelTests
         Assert.AreEqual(0xFF5F6368u, chat.Messages[1].SenderColor);
     }
 
-    // =========================================================================
-    // CACHE AND LOADING STATE
-    // =========================================================================
-
     /// <summary>
     /// A conversation opened before shows its cached page at once, with no loading ring, while the phone refreshes it.
     /// </summary>
@@ -1225,10 +1221,6 @@ public sealed class ChatViewModelTests
         Assert.AreEqual(2, raised);
     }
 
-    // =========================================================================
-    // SAVED COPY (DATABASE)
-    // =========================================================================
-
     // A database in its own temp folder. It holds one saved message of chat "a".
     // It waits a short time on a locked file.
     private static (MessageDatabase Database, string Path) SavedDatabase()
@@ -1315,10 +1307,6 @@ public sealed class ChatViewModelTests
         Assert.AreEqual("one", string.Join(",", chat.Messages.Select(b => b.Text)));
         Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
     }
-
-    // =========================================================================
-    // REACT, REPLY, STATUS, TYPING AND ENCRYPTION
-    // =========================================================================
 
     private const string Like  = "\U0001F44D";
     private const string Laugh = "\U0001F602";
@@ -1770,10 +1758,6 @@ public sealed class ChatViewModelTests
         Assert.IsFalse(chat.IsEncrypted);
     }
 
-    // =========================================================================
-    // LINK PREVIEWS
-    // =========================================================================
-
     private static FakeHttpHandler PreviewPage() => new()
     {
         Respond = (_, _) => FakeHttpHandler.Response(HttpStatusCode.OK, "text/html", "<title>Page Title</title>"u8.ToArray()),
@@ -1907,10 +1891,6 @@ public sealed class ChatViewModelTests
         Assert.AreEqual(0, handler.Requests.Count);
         Assert.IsFalse(chat.Messages.Any(b => b.HasPreview));
     }
-
-    // =========================================================================
-    // GROUPED BUBBLES AND STATUS ICONS
-    // =========================================================================
 
     /// <summary>
     /// Messages from the same sender a few minutes apart form a group. The first and the last message are marked.

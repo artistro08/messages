@@ -107,14 +107,14 @@ public sealed partial class ChatViewModel
 
             // The page is oldest first, so its bubbles go in at the top in page order. The loop skips a message that
             // shows already.
-            int at = 0;
-            foreach (ChatMessage m in page.Where(m => !ChatFormat.IsHiddenLine(m) && ById(m.Id) is null))
+            int added = 0;
+            foreach (ChatMessage message in page.Where(message => !ChatFormat.IsHiddenLine(message) && ById(message.Id) is null))
             {
-                Messages.Insert(at++, NewBubble(m));
+                Messages.Insert(added++, NewBubble(message));
             }
 
             RefreshBubbles();
-            _fillOlder = at > 0;
+            _fillOlder = added > 0;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -160,9 +160,9 @@ public sealed partial class ChatViewModel
                 return null;
             }
 
-            int before = Messages.Count;
+            int countBefore = Messages.Count;
             await LoadOlderAsync();
-            if (Messages.Count == before)
+            if (Messages.Count == countBefore)
             {
                 return null;
             }

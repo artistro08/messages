@@ -36,7 +36,6 @@ public sealed record MediaPart(
     MessageKind Kind,
     string Mime)
 {
-    // The mime type when neither the format nor the message names one.
     private const string FallbackMime = "application/octet-stream";
 
     /// <summary>
@@ -166,25 +165,25 @@ public sealed record MediaPart(
     /// in LibGM does. For a format that the table does not know, the mime type of the message is next, then
     /// <c>application/octet-stream</c>.
     /// </remarks>
-    /// <param name="c">The protocol media content.</param>
+    /// <param name="content">The protocol media content.</param>
     /// <returns>The media part.</returns>
-    public static MediaPart From(MediaContent c)
+    public static MediaPart From(MediaContent content)
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(content);
 
-        string mime = MediaFormatsMap.ToMime(c.Format) ?? (c.MimeType.Length > 0 ? c.MimeType : FallbackMime);
+        string mime = MediaFormatsMap.ToMime(content.Format) ?? (content.MimeType.Length > 0 ? content.MimeType : FallbackMime);
 
         return new MediaPart(
-            c.MediaID,
-            c.DecryptionKey.ToByteArray(),
-            c.ThumbnailMediaID,
-            c.ThumbnailDecryptionKey.ToByteArray(),
-            c.MediaData.ToByteArray(),
-            c.MediaName,
-            c.Size,
-            (int)Math.Clamp(c.Dimensions?.Width ?? 0, 0, int.MaxValue),
-            (int)Math.Clamp(c.Dimensions?.Height ?? 0, 0, int.MaxValue),
-            KindOf(c.Format),
+            content.MediaID,
+            content.DecryptionKey.ToByteArray(),
+            content.ThumbnailMediaID,
+            content.ThumbnailDecryptionKey.ToByteArray(),
+            content.MediaData.ToByteArray(),
+            content.MediaName,
+            content.Size,
+            (int)Math.Clamp(content.Dimensions?.Width ?? 0, 0, int.MaxValue),
+            (int)Math.Clamp(content.Dimensions?.Height ?? 0, 0, int.MaxValue),
+            KindOf(content.Format),
             mime);
     }
 

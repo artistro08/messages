@@ -36,7 +36,7 @@ internal static class TestHooks
     /// servers.
     /// </summary>
     /// <remarks>Authentication resolves to <c>{base}/web/authentication</c>.</remarks>
-    public static GmEndpoints? Endpoints { get; } = Parsed.EndpointBase is { } b ? new GmEndpoints(b, b, b) : null;
+    public static GmEndpoints? Endpoints { get; } = Parsed.EndpointBase is { } endpointBase ? new GmEndpoints(endpointBase, endpointBase, endpointBase) : null;
 
     /// <summary>
     /// Gets whether the app uses the fake server. Then link previews can fetch its <c>http://127.0.0.1</c> pages.
@@ -137,7 +137,7 @@ internal static class TestHooks
             return [];
         }
 
-        string[] paths = [.. File.ReadAllLines(pick).Where(p => p.Length > 0)];
+        string[] paths = [.. File.ReadAllLines(pick).Where(path => path.Length > 0)];
         File.Delete(pick);
         return paths;
     }
@@ -183,7 +183,7 @@ internal static class TestHooks
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
 
         var files = new List<Windows.Storage.IStorageItem>();
-        foreach (string line in File.ReadAllLines(paste).Where(l => l.Length > 0))
+        foreach (string line in File.ReadAllLines(paste).Where(entry => entry.Length > 0))
         {
             string[] parts = line.Split(' ', 3);
             switch (parts[0])

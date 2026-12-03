@@ -276,7 +276,7 @@ public sealed partial class MediaTests
         AutomationElement photo      = ViewerPhoto(null);
         System.Drawing.Rectangle bar = App.Find("Main.TitleBar").BoundingRectangle;
         AutomationElement profile    = App.Find("Main.ProfileButton");
-        double titleBefore           = Luma(PixelAt(new System.Drawing.Point(bar.Left + 240, bar.Top + (bar.Height / 2))));
+        double titleBefore           = Luma(PixelAt(bar.Left + 240, bar.Top + (bar.Height / 2)));
 
         photo.Click();
         App.Find("PhotoViewer.Photo");
@@ -294,7 +294,7 @@ public sealed partial class MediaTests
 
         // The title bar row is under the scrim, so its title and the profile picture read near black.
         Thread.Sleep(300);
-        double titleAfter    = Luma(PixelAt(new System.Drawing.Point(bar.Left + 240, bar.Top + (bar.Height / 2))));
+        double titleAfter    = Luma(PixelAt(bar.Left + 240, bar.Top + (bar.Height / 2)));
         double profileAfter  = Luma(CenterPixel(profile));
         Assert.IsTrue(titleAfter < 40 && titleAfter <= titleBefore, $"The title bar row isn't tinted (luma {titleBefore:F0} before, {titleAfter:F0} after).");
         Assert.IsTrue(profileAfter < 40, $"The profile picture isn't tinted (luma {profileAfter:F0}).");
@@ -373,13 +373,6 @@ public sealed partial class MediaTests
         }, AppDriver.DefaultTimeout, () => $"The viewer's motion stayed '{last}', not '{expected}'.");
     }
 
-    private static System.Drawing.Color PixelAt(System.Drawing.Point at)
-    {
-        using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(at.X, at.Y, 1, 1));
-        return capture.Bitmap.GetPixel(0, 0);
-    }
-
-    // The brightness of a color, from 0 to 255.
     private static double Luma(System.Drawing.Color c) => (0.2126 * c.R) + (0.7152 * c.G) + (0.0722 * c.B);
 
     // A loaded 400 x 300 photo in Mia's chat, with or without a caption.

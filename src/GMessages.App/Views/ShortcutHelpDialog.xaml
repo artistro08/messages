@@ -29,7 +29,6 @@
             <Setter Property="BorderThickness" Value="0,1,0,0" />
         </Style>
 
-        <!-- The "+" between key caps uses this style. -->
         <Style x:Key="KeyJoinerStyle" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />

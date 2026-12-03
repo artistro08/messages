@@ -49,11 +49,11 @@ public class TokenRefresherTests
         return new Rig(refresher, auth, handler, time, events);
     }
 
-    private static bool Verifies(AuthData auth, RegisterRefreshRequest req)
+    private static bool Verifies(AuthData auth, RegisterRefreshRequest request)
     {
         using ECDsa key = auth.RefreshKey.ToECDsa();
-        byte[] signed   = Encoding.UTF8.GetBytes(req.MessageAuth.RequestID + ":" + req.UnixTimestamp.ToString(CultureInfo.InvariantCulture));
-        return key.VerifyData(signed, req.Signature.ToByteArray(), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        byte[] signed   = Encoding.UTF8.GetBytes(request.MessageAuth.RequestID + ":" + request.UnixTimestamp.ToString(CultureInfo.InvariantCulture));
+        return key.VerifyData(signed, request.Signature.ToByteArray(), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
     }
 
     /// <summary>
@@ -122,17 +122,17 @@ public class TokenRefresherTests
     [TestMethod]
     public async Task Refresh_TtlHandling_MatchesGo()
     {
-        foreach (JsonProperty c in Golden.Load("refresh").GetProperty("ttl").EnumerateObject())
+        foreach (JsonProperty testCase in Golden.Load("refresh").GetProperty("ttl").EnumerateObject())
         {
-            Rig rig = CreateRig(TimeSpan.FromMinutes(30), long.Parse(c.Name, CultureInfo.InvariantCulture));
+            Rig rig = CreateRig(TimeSpan.FromMinutes(30), long.Parse(testCase.Name, CultureInfo.InvariantCulture));
             DateTimeOffset before = rig.Time.GetUtcNow();
 
             await rig.Refresher.RefreshIfNeededAsync(CancellationToken.None);
 
-            Assert.AreEqual(c.Value.GetProperty("expiryOffsetSeconds").GetDouble(), (rig.Auth.TachyonExpiry - before).TotalSeconds, c.Name);
-            Assert.AreEqual(c.Value.GetProperty("tachyonTTL").GetInt64(), rig.Auth.TachyonTtlMicros, c.Name);
-            Assert.AreEqual(c.Value.GetProperty("tokenHex").GetString(), Convert.ToHexStringLower(rig.Auth.TachyonAuthToken!), c.Name);
-            CollectionAssert.AreEqual(c.Value.GetProperty("events").EnumerateArray().Select(e => e.GetString()).ToArray(), rig.Events.Select(e => e.GetType().Name).ToArray(), c.Name);
+            Assert.AreEqual(testCase.Value.GetProperty("expiryOffsetSeconds").GetDouble(), (rig.Auth.TachyonExpiry - before).TotalSeconds, testCase.Name);
+            Assert.AreEqual(testCase.Value.GetProperty("tachyonTTL").GetInt64(), rig.Auth.TachyonTtlMicros, testCase.Name);
+            Assert.AreEqual(testCase.Value.GetProperty("tokenHex").GetString(), Convert.ToHexStringLower(rig.Auth.TachyonAuthToken!), testCase.Name);
+            CollectionAssert.AreEqual(testCase.Value.GetProperty("events").EnumerateArray().Select(name => name.GetString()).ToArray(), rig.Events.Select(raised => raised.GetType().Name).ToArray(), testCase.Name);
             Assert.IsInstanceOfType<AuthTokenRefreshed>(rig.Events[0]);
         }
     }
@@ -178,14 +178,14 @@ public class TokenRefresherTests
     [TestMethod]
     public async Task IsFatal_MatchesGo()
     {
-        foreach (JsonElement c in Golden.Load("refresh").GetProperty("isFatal").EnumerateArray())
+        foreach (JsonElement testCase in Golden.Load("refresh").GetProperty("isFatal").EnumerateArray())
         {
-            string name = c.GetProperty("name").GetString()!;
-            int status  = c.GetProperty("status").GetInt32();
+            string name = testCase.GetProperty("name").GetString()!;
+            int status  = testCase.GetProperty("status").GetInt32();
             Rig rig     = CreateRig(TimeSpan.FromMinutes(30));
             rig.Handler.Respond = (_, _) => status == 0
                 ? throw new HttpRequestException("golden network error")
-                : FakeHttpHandler.Response((HttpStatusCode)status, c.GetProperty("contentType").GetString() is { Length: > 0 } ct ? ct : null, Golden.Hex(c.GetProperty("bodyHex")));
+                : FakeHttpHandler.Response((HttpStatusCode)status, testCase.GetProperty("contentType").GetString() is { Length: > 0 } contentType ? contentType : null, Golden.Hex(testCase.GetProperty("bodyHex")));
 
             // The client retries a 5xx with waits on the fake clock. The test moves the clock past each wait.
             Task refresh = rig.Refresher.RefreshIfNeededAsync(CancellationToken.None);
@@ -198,7 +198,7 @@ public class TokenRefresherTests
             }
 
             Exception error = await Assert.ThrowsAsync<Exception>(() => refresh);
-            Assert.AreEqual(c.GetProperty("fatal").GetBoolean(), TokenRefresher.IsFatal(error), name);
+            Assert.AreEqual(testCase.GetProperty("fatal").GetBoolean(), TokenRefresher.IsFatal(error), name);
         }
     }
 }

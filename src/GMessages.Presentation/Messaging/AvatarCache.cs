@@ -83,7 +83,6 @@ public sealed class AvatarCache
                 return waiting.Task.WaitAsync(ct);
             }
 
-            // The ID joins the open batch. When no batch is open, the call starts one.
             var answer = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[participantId] = answer;
             if (_batch is null)
@@ -151,7 +150,6 @@ public sealed class AvatarCache
         }
     }
 
-    // Waits for the batch window, then asks the phone for each collected ID.
     private async Task SendBatchAsync()
     {
         await Task.Delay(BatchWindow).ConfigureAwait(false);
@@ -171,11 +169,11 @@ public sealed class AvatarCache
         try
         {
             GetThumbnailResponse response = await _store.RequireClient().GetParticipantThumbnailAsync(ids, CancellationToken.None).ConfigureAwait(false);
-            foreach (GetThumbnailResponse.Types.Thumbnail t in response.Thumbnail)
+            foreach (GetThumbnailResponse.Types.Thumbnail thumbnail in response.Thumbnail)
             {
-                if (t.Data?.ImageBuffer is { IsEmpty: false } buffer)
+                if (thumbnail.Data?.ImageBuffer is { IsEmpty: false } buffer)
                 {
-                    photos[t.Identifier] = buffer.ToByteArray();
+                    photos[thumbnail.Identifier] = buffer.ToByteArray();
                 }
             }
 

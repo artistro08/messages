@@ -31,10 +31,6 @@ public sealed class FakeGoogleServerTests
 
     private static readonly string[] CookieNames = ["SAPISID", "SID", "HSID", "SSID", "APISID", "OSID", "__Secure-1PSIDTS", "__Secure-1PSID"];
 
-    // =========================================================================
-    // RIG
-    // =========================================================================
-
     private sealed class Rig : IAsyncDisposable
     {
         public Rig()
@@ -103,10 +99,6 @@ public sealed class FakeGoogleServerTests
     private static int Count(FakeGoogleServer server, string suffix) => server.RequestedPaths.Count(p => p.EndsWith(suffix, StringComparison.Ordinal));
 
     private static void WaitUntil(Func<bool> condition, string what) => Assert.IsTrue(SpinWait.SpinUntil(condition, HangGuard), what);
-
-    // =========================================================================
-    // PAIRING
-    // =========================================================================
 
     /// <summary>
     /// The right tap pairs. The emoji of the client is the emoji of the phone, both sides hold the same request keys,
@@ -187,10 +179,6 @@ public sealed class FakeGoogleServerTests
 
         Assert.AreEqual(401, ex.StatusCode);
     }
-
-    // =========================================================================
-    // CONNECTION
-    // =========================================================================
 
     /// <summary>
     /// After pairing, connect reopens the long poll. A kill with 401 raises <see cref="ListenFatalError"/>.
@@ -277,10 +265,6 @@ public sealed class FakeGoogleServerTests
         return ids;
     }
 
-    // =========================================================================
-    // SIGN-IN PAGE
-    // =========================================================================
-
     /// <summary>
     /// The sign-in page sets no cookies and has the "signin" button. The login POST sets all 8 cookies.
     /// </summary>
@@ -303,10 +287,6 @@ public sealed class FakeGoogleServerTests
         CollectionAssert.AreEquivalent(CookieNames, names);
         StringAssert.Contains(await login.Content.ReadAsStringAsync(), "Signed in");
     }
-
-    // =========================================================================
-    // CONVERSATIONS AND MESSAGES
-    // =========================================================================
 
     // Pairs and waits until the client is connected. The rig collects events from the start.
     private static async Task<Rig> PairedAsync()
@@ -685,10 +665,6 @@ public sealed class FakeGoogleServerTests
         rig.Server.Phone.PushIncoming("c-ann", "Now");
         Assert.IsFalse(WaitForEvent<MessageReceived>(rig.Events, e => e.Message.MessageInfo[0].MessageContent.Content == "Now", "live message").IsOld);
     }
-
-    // =========================================================================
-    // MEDIA
-    // =========================================================================
 
     /// <summary>
     /// A file uploaded through the fake server downloads back as the same bytes.

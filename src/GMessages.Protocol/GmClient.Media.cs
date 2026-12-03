@@ -26,12 +26,9 @@ public sealed partial class GmClient
     /// Encrypts and uploads an attachment for a message.
     /// </summary>
     /// <remarks>
-    /// Ported from <c>UploadMedia</c>, <c>StartUploadMedia</c> and <c>FinalizeUploadMedia</c>. The method encrypts the
-    /// file with a new key and starts a resumable upload. The start body is the base64 of a
-    /// <see cref="StartMediaUploadRequest"/>. The finalize request sends the full encrypted file. The start answer must
-    /// have <c>x-goog-upload-url</c> and an integer <c>x-goog-upload-chunk-granularity</c>. The finalize answer is an
-    /// <see cref="UploadMediaResponse"/>, as base64 or raw bytes. <see cref="MediaFormatsMap.FromMime"/> gives the
-    /// format. Put the result in a <see cref="MessageInfo"/> of a <see cref="SendMessageRequest"/>.
+    /// Ported from <c>UploadMedia</c>, <c>StartUploadMedia</c> and <c>FinalizeUploadMedia</c>. The upload is
+    /// resumable, but the finalize request sends the full encrypted file at once. Put the result in a
+    /// <see cref="MessageInfo"/> of a <see cref="SendMessageRequest"/>.
     /// </remarks>
     /// <param name="plain">The bytes of the file.</param>
     /// <param name="fileName">The file name that the other side sees.</param>
@@ -90,10 +87,8 @@ public sealed partial class GmClient
     /// Downloads and decrypts an attachment.
     /// </summary>
     /// <remarks>
-    /// Ported from <c>DownloadMedia</c>. The method sends a GET with an <c>x-goog-download-metadata</c> header. The
-    /// header is the base64 of an encrypted <see cref="DownloadAttachmentRequest"/> with the auth data of the account.
-    /// Unlike Go, the method checks the status. Use the <c>MediaID</c> and <c>DecryptionKey</c> of a message, or its
-    /// thumbnail pair.
+    /// Ported from <c>DownloadMedia</c>. Unlike Go, the method checks the status. Use the <c>MediaID</c> and
+    /// <c>DecryptionKey</c> of a message, or its thumbnail pair.
     /// </remarks>
     /// <param name="mediaId">The media ID.</param>
     /// <param name="key">The 32-byte decryption key.</param>
@@ -109,21 +104,11 @@ public sealed partial class GmClient
     public async Task<byte[]> DownloadMediaAsync(string mediaId, ReadOnlyMemory<byte> key, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(mediaId);
-        if (key.Length != MediaCrypto.KeySize)
-        {
-            throw new ArgumentException($"Unsupported AES key length (got={key.Length} expected={MediaCrypto.KeySize}).", nameof(key));
-        }
+        ThrowIfBadMediaKey(key);
 
-        var metadata = new DownloadAttachmentRequest
-        {
-            Info     = new AttachmentInfo { AttachmentID = mediaId, Encrypted = true },
-            AuthData = MediaAuth(),
-        };
-        string metadataHeader = Convert.ToBase64String(metadata.ToByteArray());
-
-        GmMediaResponse res = await _http.SendMediaAsync(HttpMethod.Get, _endpoints.UploadMedia, DownloadHeaders(metadataHeader), null, requireOk: false, ct).ConfigureAwait(false);
+        GmMediaResponse response = await _http.SendMediaAsync(HttpMethod.Get, _endpoints.UploadMedia, DownloadHeaders(mediaId), null, requireOk: false, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        return MediaCrypto.Decrypt(res.Body, key.Span);
+        return MediaCrypto.Decrypt(response.Body, key.Span);
     }
 
     /// <summary>
@@ -152,20 +137,10 @@ public sealed partial class GmClient
     {
         ArgumentNullException.ThrowIfNull(mediaId);
         ArgumentNullException.ThrowIfNull(path);
-        if (key.Length != MediaCrypto.KeySize)
-        {
-            throw new ArgumentException($"Unsupported AES key length (got={key.Length} expected={MediaCrypto.KeySize}).", nameof(key));
-        }
-
-        var metadata = new DownloadAttachmentRequest
-        {
-            Info     = new AttachmentInfo { AttachmentID = mediaId, Encrypted = true },
-            AuthData = MediaAuth(),
-        };
-        string metadataHeader = Convert.ToBase64String(metadata.ToByteArray());
+        ThrowIfBadMediaKey(key);
 
         long length = 0;
-        await _http.StreamMediaAsync(_endpoints.UploadMedia, DownloadHeaders(metadataHeader), async (body, token) =>
+        await _http.StreamMediaAsync(_endpoints.UploadMedia, DownloadHeaders(mediaId), async (body, token) =>
         {
             var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
             await using (file.ConfigureAwait(false))
@@ -231,15 +206,33 @@ public sealed partial class GmClient
         return [.. headers.Where(h => h.Value.Length > 0)];
     }
 
-    // Port of util.BuildUploadHeaders.
-    private static List<KeyValuePair<string, string>> DownloadHeaders(string metadata) =>
-    [
-        new("x-goog-download-metadata", metadata),
-        new("sec-ch-ua", GmConstants.SecUA),
-        new("sec-ch-ua-mobile", GmConstants.SecUAMobile),
-        new("user-agent", GmConstants.UserAgent),
-        .. BrowserHeaders(),
-    ];
+    // Go's NewAESGCMHelper also refuses a key that is not 32 bytes.
+    private static void ThrowIfBadMediaKey(ReadOnlyMemory<byte> key)
+    {
+        if (key.Length != MediaCrypto.KeySize)
+        {
+            throw new ArgumentException($"Unsupported AES key length (got={key.Length} expected={MediaCrypto.KeySize}).", nameof(key));
+        }
+    }
+
+    // Port of util.BuildUploadHeaders. The metadata header is the base64 of an encrypted download request.
+    private List<KeyValuePair<string, string>> DownloadHeaders(string mediaId)
+    {
+        var metadata = new DownloadAttachmentRequest
+        {
+            Info     = new AttachmentInfo { AttachmentID = mediaId, Encrypted = true },
+            AuthData = MediaAuth(),
+        };
+
+        return
+        [
+            new("x-goog-download-metadata", Convert.ToBase64String(metadata.ToByteArray())),
+            new("sec-ch-ua", GmConstants.SecUA),
+            new("sec-ch-ua-mobile", GmConstants.SecUAMobile),
+            new("user-agent", GmConstants.UserAgent),
+            .. BrowserHeaders(),
+        ];
+    }
 
     // Both Go header sets end with these browser headers.
     private static KeyValuePair<string, string>[] BrowserHeaders() =>
@@ -276,5 +269,4 @@ public sealed partial class GmClient
     // Port of isStandardBase64: full groups of 4, with only base64 characters.
     private static bool IsStandardBase64(byte[] data) =>
         data.Length % 4 == 0 && data.All(c => c is (>= (byte)'A' and <= (byte)'Z') or (>= (byte)'a' and <= (byte)'z') or (>= (byte)'0' and <= (byte)'9') or (byte)'+' or (byte)'/' or (byte)'=');
-
 }

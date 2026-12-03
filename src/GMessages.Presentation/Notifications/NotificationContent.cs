@@ -16,7 +16,8 @@ namespace GMessages.Presentation.Notifications;
 /// <param name="AvatarParticipantId">The participant ID of the sender, for the avatar picture.</param>
 public sealed record NotificationContent(string Tag, string Group, string Title, string Body, string? AvatarParticipantId)
 {
-    private const int MaxBodyLength = 100;
+    private const int MaxBodyLength    = 100;
+    private const int WordSearchLength = 20;
 
     /// <summary>
     /// Gets whether the app copied the one-time code of the message to the clipboard. The toast then says "OTP
@@ -24,27 +25,25 @@ public sealed record NotificationContent(string Tag, string Group, string Title,
     /// </summary>
     public bool CodeCopied { get; init; }
 
-    private const int WordSearchLength = 20;
-
     /// <summary>
     /// Builds the toast content for a message.
     /// </summary>
     /// <remarks>
     /// In a group, the body names the sender by the full name, else the first name, else the phone number.
     /// </remarks>
-    /// <param name="m">The message.</param>
-    /// <param name="c">The conversation of the message.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="conversation">The conversation of the message.</param>
     /// <returns>The toast content.</returns>
-    public static NotificationContent Compose(ChatMessage m, ConversationInfo c)
+    public static NotificationContent Compose(ChatMessage message, ConversationInfo conversation)
     {
-        ArgumentNullException.ThrowIfNull(m);
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(conversation);
 
-        string body = ChatFormat.ShownText(m);
+        string body = ChatFormat.ShownText(message);
 
-        if (c.IsGroup)
+        if (conversation.IsGroup)
         {
-            string name = ChatFormat.SenderName(c.FindParticipant(m.ParticipantId));
+            string name = ChatFormat.SenderName(conversation.FindParticipant(message.ParticipantId));
 
             if (name.Length > 0)
             {
@@ -53,7 +52,7 @@ public sealed record NotificationContent(string Tag, string Group, string Title,
         }
 
         // The toast shows text-style emoji in color, as the chat does.
-        return new NotificationContent(m.Id, c.Id, c.Name, Shorten(ChatFormat.WithColorEmoji(body)), m.ParticipantId);
+        return new NotificationContent(message.Id, conversation.Id, conversation.Name, Shorten(ChatFormat.WithColorEmoji(body)), message.ParticipantId);
     }
 
     /// <summary>
@@ -81,8 +80,8 @@ public sealed record NotificationContent(string Tag, string Group, string Title,
 
         string kept  = info.SubstringByTextElements(0, MaxBodyLength);
         int earliest = info.SubstringByTextElements(0, MaxBodyLength - WordSearchLength).Length;
-        int space    = char.IsWhiteSpace(info.SubstringByTextElements(MaxBodyLength, 1)[0]) ? kept.Length : kept.LastIndexOfAny([' ', '\t']);
-        int end      = space >= earliest ? space : kept.Length;
+        int wordEnd  = char.IsWhiteSpace(info.SubstringByTextElements(MaxBodyLength, 1)[0]) ? kept.Length : kept.LastIndexOfAny([' ', '\t']);
+        int end      = wordEnd >= earliest ? wordEnd : kept.Length;
 
         // A space or a punctuation mark is a single character, so the loop never splits a text element.
         while (end > 0 && (char.IsWhiteSpace(kept[end - 1]) || char.IsPunctuation(kept[end - 1])))

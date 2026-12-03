@@ -23,13 +23,13 @@ public static partial class OneTimeCode
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        int[] keywords = [.. Keyword().Matches(text).Select(k => k.Index)];
-        if (keywords.Length == 0)
+        int[] keywordIndexes = [.. Keyword().Matches(text).Select(keyword => keyword.Index)];
+        if (keywordIndexes.Length == 0)
         {
             return null;
         }
 
-        Match? code = Code().Matches(text).MinBy(m => keywords.Min(k => Math.Abs(m.Index - k)));
+        Match? code = Code().Matches(text).MinBy(candidate => keywordIndexes.Min(keywordIndex => Math.Abs(candidate.Index - keywordIndex)));
         return code is null ? null : string.Concat(code.Value.Where(char.IsAsciiDigit));
     }
 

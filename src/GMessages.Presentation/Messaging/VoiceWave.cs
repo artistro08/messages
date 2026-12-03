@@ -47,16 +47,15 @@ public sealed record VoiceWave(float[] Peaks, TimeSpan Length)
             throw new InvalidDataException("Not a WAV file.");
         }
 
-        int channels    = 0;
-        int sampleRate  = 0;
-        int at          = 12;
-        while (at + 8 <= wav.Length)
+        int channels   = 0;
+        int sampleRate = 0;
+        int chunkStart = 12;
+        while (chunkStart + 8 <= wav.Length)
         {
-            ReadOnlySpan<byte> id = wav.Slice(at, 4);
-            uint size             = BinaryPrimitives.ReadUInt32LittleEndian(wav.Slice(at + 4, 4));
-            int body              = at + 8;
+            ReadOnlySpan<byte> id = wav.Slice(chunkStart, 4);
+            uint size             = BinaryPrimitives.ReadUInt32LittleEndian(wav.Slice(chunkStart + 4, 4));
+            int body              = chunkStart + 8;
 
-            // The format must be PCM or extensible PCM, with 16 bits.
             if (id.SequenceEqual("fmt "u8) && body + 16 <= wav.Length)
             {
                 ushort format = BinaryPrimitives.ReadUInt16LittleEndian(wav.Slice(body, 2));
@@ -84,7 +83,7 @@ public sealed record VoiceWave(float[] Peaks, TimeSpan Length)
             }
 
             // Chunks have padding to an even size.
-            at = body + (int)Math.Min(size + (size & 1), (uint)(wav.Length - body));
+            chunkStart = body + (int)Math.Min(size + (size & 1), (uint)(wav.Length - body));
         }
 
         throw new InvalidDataException("No samples.");

@@ -49,7 +49,7 @@ public sealed class PairingViewModelTests
     /// <param name="expected">The exact text shown.</param>
     [TestMethod]
     [DataRow(PairingFailure.IncorrectEmoji, "That wasn't the matching emoji. Try again.")]
-    [DataRow(PairingFailure.Canceled, "Pairing on phone was cancelled")]
+    [DataRow(PairingFailure.Canceled, "Pairing on phone was canceled")]
     [DataRow(PairingFailure.NotMe, "Pairing was declined on your phone.")]
     [DataRow(PairingFailure.Timeout, "Your phone didn't respond in time. Make sure Google Messages is open on your phone, then try again.")]
     [DataRow(PairingFailure.InitTimeout, "Your phone didn't respond in time. Make sure Google Messages is open on your phone, then try again.")]

@@ -106,22 +106,22 @@ public static partial class LongPollStreamReader
                     continue;
                 }
 
-                byte b = buffer[pos];
+                byte current = buffer[pos];
 
                 if (depth == 0)
                 {
                     // Depth 0 is the space between payloads.
-                    if (b == (byte)'[')
+                    if (current == (byte)'[')
                     {
                         payloadStart  = pos;
                         depth         = 1;
                     }
-                    else if (b == (byte)']')
+                    else if (current == (byte)']')
                     {
                         // The closing ]] ends the stream.
                         yield break;
                     }
-                    else if (b is not ((byte)',' or (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+                    else if (current is not ((byte)',' or (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
                     {
                         throw new InvalidDataException("Unexpected byte between long-poll payloads.");
                     }
@@ -132,24 +132,24 @@ public static partial class LongPollStreamReader
                     {
                         escaped = false;
                     }
-                    else if (b == (byte)'\\')
+                    else if (current == (byte)'\\')
                     {
                         escaped = true;
                     }
-                    else if (b == (byte)'"')
+                    else if (current == (byte)'"')
                     {
                         inString = false;
                     }
                 }
-                else if (b == (byte)'"')
+                else if (current == (byte)'"')
                 {
                     inString = true;
                 }
-                else if (b is (byte)'[' or (byte)'{')
+                else if (current is (byte)'[' or (byte)'{')
                 {
                     depth++;
                 }
-                else if (b is (byte)']' or (byte)'}')
+                else if (current is (byte)']' or (byte)'}')
                 {
                     depth--;
 
@@ -157,13 +157,13 @@ public static partial class LongPollStreamReader
                     {
                         LongPollingPayload? payload = Decode(buffer.AsSpan(payloadStart, pos - payloadStart + 1), logger);
                         payloadStart = -1;
-
+                        pos++;
                         if (payload is not null)
                         {
-                            pos++;
                             yield return payload;
-                            continue;
                         }
+
+                        continue;
                     }
                 }
 
@@ -175,12 +175,12 @@ public static partial class LongPollStreamReader
                 throw new InvalidDataException($"Long-poll payload is larger than {maxPayloadBytes} bytes.");
             }
 
-            int keep = payloadStart >= 0 ? payloadStart : pos;
-            if (keep > 0)
+            int consumed = payloadStart >= 0 ? payloadStart : pos;
+            if (consumed > 0)
             {
-                Buffer.BlockCopy(buffer, keep, buffer, 0, length - keep);
-                length -= keep;
-                pos    -= keep;
+                Buffer.BlockCopy(buffer, consumed, buffer, 0, length - consumed);
+                length -= consumed;
+                pos    -= consumed;
                 if (payloadStart >= 0)
                 {
                     payloadStart = 0;

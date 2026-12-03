@@ -183,7 +183,6 @@ public sealed partial class MessageBubble : UserControl
     // The hover strip has 3 buttons of 32 px with 4 px on each side. Its slot in MessageBubble.xaml binds StripWidth.
     private const double HoverStripWidth = 104;
 
-
     // The thumbnail of the file card is a 40 px square in logical pixels. Logical pixels already include the display
     // scale.
     private const int FileThumbWidth = 40;
@@ -210,10 +209,7 @@ public sealed partial class MessageBubble : UserControl
     private const float PillPopOver = 1.08f;
     private static readonly TimeSpan PillPopTime = TimeSpan.FromMilliseconds(180);
 
-    // Reads the animation setting of Windows live: Settings > Accessibility > Visual effects.
-    private static readonly UISettings Ui = new();
-
-    // Reads the high contrast setting of Windows live.
+    private static readonly UISettings Ui                  = new();
     private static readonly AccessibilitySettings Contrast = new();
 
     // The first flag is true while the pointer is over the bubble. The second flag is true while the picker or the
@@ -338,7 +334,7 @@ public sealed partial class MessageBubble : UserControl
         Unloaded += (_, _) => ReleaseVideo();
 
         // The row under the bubble is at least as wide as the back and the preview card. See FitUnder.
-        Back.SizeChanged += (_, _) => FitUnder();
+        Back.SizeChanged     += (_, _) => FitUnder();
         Under.SizeChanged    += (_, _) => LayPill();
         Captions.SizeChanged += (_, _) => LayPill();
 
@@ -547,10 +543,6 @@ public sealed partial class MessageBubble : UserControl
 
         VisualStateManager.GoToState(this, shown ? "Shown" : "Hidden", animate);
     }
-
-    // =========================================================================
-    // X:BIND HELPERS
-    // =========================================================================
 
     /// <summary>
     /// Gives the AutomationId of a part: the prefix, then the <see cref="MessageBubbleViewModel.PartKey"/> of the
@@ -821,8 +813,8 @@ public sealed partial class MessageBubble : UserControl
     /// <returns>The corners.</returns>
     public static CornerRadius FillCorners(bool fromMe, bool isFirst, bool isLast, bool hasQuote, bool hasPreview)
     {
-        CornerRadius r = TextCorners(fromMe, isFirst, isLast, hasPreview);
-        return hasQuote ? new CornerRadius(0, 0, r.BottomRight, r.BottomLeft) : r;
+        CornerRadius corners = TextCorners(fromMe, isFirst, isLast, hasPreview);
+        return hasQuote ? new CornerRadius(0, 0, corners.BottomRight, corners.BottomLeft) : corners;
     }
 
     /// <summary>
@@ -889,8 +881,8 @@ public sealed partial class MessageBubble : UserControl
     {
         if (double.IsFinite(availableSize.Width))
         {
-            double cap       = Math.Min(MaxBubbleWidth, Math.Floor(availableSize.Width * MaxWidthShare));
-            double maxWidth  = cap + HoverStripWidth;
+            double cap      = Math.Min(MaxBubbleWidth, Math.Floor(availableSize.Width * MaxWidthShare));
+            double maxWidth = cap + HoverStripWidth;
             if (Root.MaxWidth != maxWidth)
             {
                 Root.MaxWidth = maxWidth;
@@ -900,16 +892,11 @@ public sealed partial class MessageBubble : UserControl
             _photoMaxWidth = cap - LaneWidth(Bubble?.HasAvatarLane == true);
             SizePhoto();
 
-            // The card follows the cap of the bubble.
             FitPreviewToImage();
         }
 
         return base.MeasureOverride(availableSize);
     }
-
-    // =========================================================================
-    // DEFERRED PARTS
-    // =========================================================================
 
     // A part that loads or returns to the tree gets its states again. A new part has none of the setters of its
     // group.
@@ -965,10 +952,10 @@ public sealed partial class MessageBubble : UserControl
     // parts handle their own taps.
     private bool InPart(DependencyObject? element)
     {
-        for (DependencyObject? at = element; at is not null && !ReferenceEquals(at, Back); at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? node = element; node is not null && !ReferenceEquals(node, Back); node = VisualTreeHelper.GetParent(node))
         {
-            if (ReferenceEquals(at, QuoteButton) || ReferenceEquals(at, Photo) || ReferenceEquals(at, Video)
-                || ReferenceEquals(at, FileCard) || ReferenceEquals(at, Voice) || ReferenceEquals(at, Preview))
+            if (ReferenceEquals(node, QuoteButton) || ReferenceEquals(node, Photo) || ReferenceEquals(node, Video)
+                || ReferenceEquals(node, FileCard) || ReferenceEquals(node, Voice) || ReferenceEquals(node, Preview))
             {
                 return true;
             }
@@ -997,10 +984,6 @@ public sealed partial class MessageBubble : UserControl
         LayPill();
         TryPopPill();
     }
-
-    // =========================================================================
-    // EVENT HANDLERS
-    // =========================================================================
 
     // A recycled container gets another message. The view then follows the changes of that message and takes its
     // side. No hover strip stays from the last message.
@@ -1139,10 +1122,6 @@ public sealed partial class MessageBubble : UserControl
                 break;
         }
     }
-
-    // =========================================================================
-    // REACTION PILL
-    // =========================================================================
 
     // When the reactions of the same bubble change, the pill pops. It pops at once when it already shows, else when
     // it is in the tree with its size. It stays hidden until then, so it never shows a frame at full size first. The
@@ -1461,10 +1440,6 @@ public sealed partial class MessageBubble : UserControl
         }
     }
 
-    // =========================================================================
-    // MEDIA
-    // =========================================================================
-
     // Runs show when the part counts as not available here. See MediaPart.UnavailableAt. It runs at once when that time
     // has passed, else when it comes, if the part still shows and no newer wait started. A part that does not wait for a
     // file never runs it. The wait in a test run is the media-give-up hook, from now. The method returns at once.
@@ -1477,15 +1452,15 @@ public sealed partial class MessageBubble : UserControl
         }
 
         DateTimeOffset now = DateTimeOffset.Now;
-        if (part.UnavailableAt(bubble.SentAt, media.FirstSeen(bubble.Id, now)) is not { } at)
+        if (part.UnavailableAt(bubble.SentAt, media.FirstSeen(bubble.Id, now)) is not { } unavailableAt)
         {
             return;
         }
 
-        TimeSpan left = TestHooks.ShortWait("media-give-up") ?? at - now;
-        if (left > TimeSpan.Zero)
+        TimeSpan remaining = TestHooks.ShortWait("media-give-up") ?? unavailableAt - now;
+        if (remaining > TimeSpan.Zero)
         {
-            await Task.Delay(left < MaxUnavailableWait ? left : MaxUnavailableWait);
+            await Task.Delay(remaining < MaxUnavailableWait ? remaining : MaxUnavailableWait);
             if (watch != _unavailableWatch || !ReferenceEquals(shown(), part))
             {
                 return;
@@ -1633,21 +1608,21 @@ public sealed partial class MessageBubble : UserControl
 
         // Plain runs fill the text between the links.
         Body.Inlines.Clear();
-        int at = 0;
+        int plainStart = 0;
         foreach (TextLink link in links)
         {
-            if (link.Start > at)
+            if (link.Start > plainStart)
             {
-                Body.Inlines.Add(new Run { Text = text[at..link.Start] });
+                Body.Inlines.Add(new Run { Text = text[plainStart..link.Start] });
             }
 
             Body.Inlines.Add(NewLink(text.Substring(link.Start, link.Length), link.Url, _links.Count));
-            at = link.Start + link.Length;
+            plainStart = link.Start + link.Length;
         }
 
-        if (at < text.Length)
+        if (plainStart < text.Length)
         {
-            Body.Inlines.Add(new Run { Text = text[at..] });
+            Body.Inlines.Add(new Run { Text = text[plainStart..] });
         }
     }
 
@@ -1668,10 +1643,8 @@ public sealed partial class MessageBubble : UserControl
         return link;
     }
 
-    // A click, Enter or Space on the quote makes the chat jump to the quoted message.
     private void OnQuoteClick(object sender, RoutedEventArgs e) => QuoteRequested?.Invoke(this, EventArgs.Empty);
 
-    // A new width moves the line ends.
     private void OnBodySizeChanged(object sender, SizeChangedEventArgs e) => BlockLinkEnds();
 
     // The text maps the empty space at the end of a line to the last letter of the line. Thus past a link that ends or
@@ -1692,11 +1665,11 @@ public sealed partial class MessageBubble : UserControl
             // The loop finds each line that the letters of the link sit on, with its top, height and rightmost edge.
             // GetCharacterRect gives the caret, which has no width. Thus the right edge of each letter is the caret
             // just after it, taken backward. At a wrap, that caret stays at the end of the line that it leaves.
-            List<Rect> lines = [];
-            TextPointer? at  = link.ContentStart.GetPositionAtOffset(1, LogicalDirection.Forward);
-            while (at is not null && at.Offset <= link.ContentEnd.Offset)
+            List<Rect> lines      = [];
+            TextPointer? position = link.ContentStart.GetPositionAtOffset(1, LogicalDirection.Forward);
+            while (position is not null && position.Offset <= link.ContentEnd.Offset)
             {
-                Rect caret = at.GetCharacterRect(LogicalDirection.Backward);
+                Rect caret = position.GetCharacterRect(LogicalDirection.Backward);
                 int last   = lines.Count - 1;
                 if (last >= 0 && Math.Abs(lines[last].Y - caret.Y) < 1)
                 {
@@ -1707,7 +1680,7 @@ public sealed partial class MessageBubble : UserControl
                     lines.Add(new Rect(0, caret.Y, caret.X, caret.Height));
                 }
 
-                at = at.GetPositionAtOffset(1, LogicalDirection.Forward);
+                position = position.GetPositionAtOffset(1, LogicalDirection.Forward);
             }
 
             // Every line but the last ends with the link. The last line also ends with it, unless text follows on that
@@ -1814,15 +1787,15 @@ public sealed partial class MessageBubble : UserControl
     // The check names each button, because a type check can fail in the Native AOT build. See UiHelpers.FindScroller.
     private void OnRowTapped(object sender, TappedRoutedEventArgs e)
     {
-        for (DependencyObject? at = e.OriginalSource as DependencyObject; at is not null && !ReferenceEquals(at, Row); at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, Row); node = VisualTreeHelper.GetParent(node))
         {
-            if (ReferenceEquals(at, Back)
-                || ReferenceEquals(at, HoverReact)
-                || ReferenceEquals(at, HoverReply)
-                || ReferenceEquals(at, HoverMore)
-                || ReferenceEquals(at, Pill)
-                || ReferenceEquals(at, Preview)
-                || ReferenceEquals(at, FailedFooter))
+            if (ReferenceEquals(node, Back)
+                || ReferenceEquals(node, HoverReact)
+                || ReferenceEquals(node, HoverReply)
+                || ReferenceEquals(node, HoverMore)
+                || ReferenceEquals(node, Pill)
+                || ReferenceEquals(node, Preview)
+                || ReferenceEquals(node, FailedFooter))
             {
                 return;
             }
@@ -1990,15 +1963,15 @@ public sealed partial class MessageBubble : UserControl
     // Gives the text pointer before the character at the index. A text with links has its runs in links.
     private TextPointer PointerAt(int index)
     {
-        int at = 0;
+        int runStart = 0;
         foreach (Run run in BodyRuns())
         {
-            if (index <= at + run.Text.Length)
+            if (index <= runStart + run.Text.Length)
             {
-                return run.ContentStart.GetPositionAtOffset(Math.Max(index - at, 0), LogicalDirection.Forward);
+                return run.ContentStart.GetPositionAtOffset(Math.Max(index - runStart, 0), LogicalDirection.Forward);
             }
 
-            at += run.Text.Length;
+            runStart += run.Text.Length;
         }
 
         return Body.ContentEnd;
@@ -2128,7 +2101,6 @@ public sealed partial class MessageBubble : UserControl
         }
     }
 
-    // Only a bubble that can take them shows the strip.
     private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
     {
         _pointerOver = true;

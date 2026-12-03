@@ -229,10 +229,6 @@ public sealed partial class LongPollLoop(
         return rpc.SendNoResponseAsync(new SendParams(ActionType.GetUpdates, RequestId: rpc.SessionId, OmitTtl: true), ct);
     }
 
-    // =========================================================================
-    // LOOP
-    // =========================================================================
-
     // Returns the fatal error that ended the loop, or null after a stop.
     private async Task<Exception?> ListenAsync(bool loggedIn, Action? onFirstConnect, CancellationToken stop)
     {

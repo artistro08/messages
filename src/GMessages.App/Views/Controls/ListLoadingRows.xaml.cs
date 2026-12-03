@@ -67,7 +67,6 @@ public sealed partial class ListLoadingRows : UserControl
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 
-    // Each show picks new bar widths.
     private void Show()
     {
         if (Visibility == Visibility.Visible)
@@ -107,10 +106,10 @@ public sealed partial class ListLoadingRows : UserControl
         (Rectangle Name, Rectangle Snippet)[] rows = [(Name0, Snippet0), (Name1, Snippet1), (Name2, Snippet2), (Name3, Snippet3)];
         foreach ((Rectangle name, Rectangle snippet) in rows)
         {
-            double a      = BarWidths[Random.Shared.Next(BarWidths.Length)];
-            double b      = BarWidths[Random.Shared.Next(BarWidths.Length)];
-            name.Width    = Math.Min(a, b);
-            snippet.Width = Math.Max(a, b);
+            double firstWidth  = BarWidths[Random.Shared.Next(BarWidths.Length)];
+            double secondWidth = BarWidths[Random.Shared.Next(BarWidths.Length)];
+            name.Width         = Math.Min(firstWidth, secondWidth);
+            snippet.Width      = Math.Max(firstWidth, secondWidth);
         }
     }
 }

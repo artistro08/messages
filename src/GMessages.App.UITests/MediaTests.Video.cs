@@ -207,7 +207,7 @@ public sealed partial class MediaTests
         using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(box);
         System.Drawing.Color middle = capture.Bitmap.GetPixel(box.Width / 2, box.Height / 2);
         System.Drawing.Color corner = capture.Bitmap.GetPixel(box.Width - 2, box.Height - 2);
-        System.Drawing.Color beside = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(box.Right + 8, box.Bottom - 2, 1, 1)).Bitmap.GetPixel(0, 0);
+        System.Drawing.Color beside = PixelAt(box.Right + 8, box.Bottom - 2);
         Assert.IsTrue(Math.Max(Math.Abs(middle.R - corner.R), Math.Max(Math.Abs(middle.G - corner.G), Math.Abs(middle.B - corner.B))) > 60,
             $"The video's middle ({middle}) looks like its corner ({corner}): no frames drawn.");
         Assert.IsTrue(Math.Abs(corner.R - beside.R) + Math.Abs(corner.G - beside.G) + Math.Abs(corner.B - beside.B) < 30,

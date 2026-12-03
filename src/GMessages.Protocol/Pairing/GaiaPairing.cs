@@ -1,4 +1,3 @@
-using System.Globalization;
 using GMessages.Protocol.Crypto;
 using GMessages.Protocol.Http;
 using GMessages.Protocol.LongPoll;
@@ -37,12 +36,11 @@ public sealed partial class GaiaPairing(GaiaSignIn signIn, RpcSession rpc, LongP
     public const int GaiaInitTimeoutSeconds = 20;
 
     // The wording of the owner replaces "user cancelled pairing on phone" from Go. Keep it verbatim.
-    internal const string CanceledOnPhoneMessage = "Pairing on phone was cancelled";
+    internal const string CanceledOnPhoneMessage = "Pairing on phone was canceled";
 
     // A verbatim copy of the text in sendGaiaPairingMessage.
     private const string PrivateApiConfirmation = "This is an undocumented API. Use or access of undocumented Google APIs without express authorization is prohibited per the Google API Terms of Service (https://developers.google.com/terms).";
 
-    // 300 seconds in microseconds, as (300 * time.Second).Microseconds() in Go.
     private const long PairingTtlMicros = 300_000_000;
 
     /// <summary>The longest wait for the finish answer: the 300 second TTL of the pairing messages. This limit is C#-only.</summary>
@@ -88,21 +86,21 @@ public sealed partial class GaiaPairing(GaiaSignIn signIn, RpcSession rpc, LongP
 
         if (devices.Count > 1)
         {
-            devices = [.. devices.OrderByDescending(d => d.LastSeen)];
+            devices = [.. devices.OrderByDescending(device => device.LastSeen)];
             LogMultipleDevices(log, devices.Count);
         }
 
         if (auth.DestPhoneId != 0)
         {
-            devices.RemoveAll(d => d.UnknownTs != auth.DestPhoneId);
+            devices.RemoveAll(device => device.UnknownTs != auth.DestPhoneId);
             if (devices.Count == 0)
             {
                 throw new PairingException(PairingFailure.PhoneNotFound, "previously paired phone not found for gaia pairing");
             }
         }
 
-        PrimaryDevice dest = devices[0];
-        if (!Guid.TryParse(dest.RegId, out Guid destRegId))
+        PrimaryDevice destination = devices[0];
+        if (!Guid.TryParse(destination.RegId, out Guid destRegId))
         {
             throw new InvalidDataException("failed to parse destination UUID");
         }
@@ -120,7 +118,7 @@ public sealed partial class GaiaPairing(GaiaSignIn signIn, RpcSession rpc, LongP
                 throw new InvalidOperationException("Long polling stopped before connecting.");
             }
 
-            (string Emoji, PairingSession Session) started = await HandshakeAsync(dest, devices.Count, ct).ConfigureAwait(false);
+            (string Emoji, PairingSession Session) started = await HandshakeAsync(destination, devices.Count, ct).ConfigureAwait(false);
             _longPoll = longPollRun;
             return started;
         }
@@ -327,9 +325,9 @@ public sealed partial class GaiaPairing(GaiaSignIn signIn, RpcSession rpc, LongP
         rpc.SendNoResponseAsync(new SendParams(ActionType.CancelGaiaPairing, RequestId: session.Id.ToString(), CustomTtlMicros: PairingTtlMicros, DontEncrypt: true, MessageType: MessageType.Gaia2), ct);
 
     // Sends the client init, checks the server init and picks the emoji. A timeout or a bad answer cancels the attempt.
-    private async Task<(string Emoji, PairingSession Session)> HandshakeAsync(PrimaryDevice dest, int deviceCount, CancellationToken ct)
+    private async Task<(string Emoji, PairingSession Session)> HandshakeAsync(PrimaryDevice destination, int deviceCount, CancellationToken ct)
     {
-        PairingSession session = PairingSession.Create(dest, time);
+        PairingSession session = PairingSession.Create(destination, time);
         (byte[] clientInit, _) = session.PreparePayloads();
 
         GaiaPairingResponseContainer serverInit;
@@ -342,9 +340,8 @@ public sealed partial class GaiaPairing(GaiaSignIn signIn, RpcSession rpc, LongP
             }
             catch (Exception ex)
             {
-                // Read the timer before the cancel request. That request can take 10 seconds, and the timer can end meanwhile.
-                // As in Go, only a canceled wait is a timeout.
-                // A refusal stays a refusal when the timer ends before this catch.
+                // Read the timer before the cancel request, because that request can take 10 seconds.
+                // As in Go, only a canceled wait is a timeout. A refusal stays a refusal.
                 bool timedOut = ex is OperationCanceledException && timeout.IsCancellationRequested && !ct.IsCancellationRequested;
                 await TryCancelAsync(session).ConfigureAwait(false);
                 if (timedOut)
@@ -383,10 +380,8 @@ public sealed partial class GaiaPairing(GaiaSignIn signIn, RpcSession rpc, LongP
         }
     }
 
-    // Gives the String() of Go for the error code: the name, or the number for an unknown value.
     private static string ErrorCodeName(GaiaPairingErrorCode code) =>
-        AuthenticationReflection.Descriptor.EnumTypes.First(e => e.Name == nameof(GaiaPairingErrorCode)).FindValueByNumber((int)code)?.Name
-        ?? ((int)code).ToString(CultureInfo.InvariantCulture);
+        PairingSession.EnumName(AuthenticationReflection.Descriptor.EnumTypes.First(type => type.Name == nameof(GaiaPairingErrorCode)), (int)code);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Found {Count} primary-looking devices for gaia pairing")]
     private static partial void LogMultipleDevices(ILogger logger, int count);

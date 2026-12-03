@@ -104,18 +104,18 @@ public sealed record ChatMessage(
     /// <c>dbmeta.go</c> file of the Go connector decides the same. The reactions follow <c>GetReactions</c> in the
     /// connector.
     /// </remarks>
-    /// <param name="m">The protocol message.</param>
+    /// <param name="message">The protocol message.</param>
     /// <returns>The chat record.</returns>
-    public static ChatMessage From(Message m)
+    public static ChatMessage From(Message message)
     {
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(message);
 
-        MessageStatusType status = m.MessageStatus?.Status ?? MessageStatusType.StatusUnknown;
+        MessageStatusType status = message.MessageStatus?.Status ?? MessageStatusType.StatusUnknown;
         MessageKind kind         = MessageKind.Other;
         string text              = string.Empty;
 
-        MessageInfo? textPart  = m.MessageInfo.FirstOrDefault(i => i.DataCase == MessageInfo.DataOneofCase.MessageContent);
-        MessageInfo? mediaPart = m.MessageInfo.FirstOrDefault(i => i.DataCase == MessageInfo.DataOneofCase.MediaContent);
+        MessageInfo? textPart  = message.MessageInfo.FirstOrDefault(part => part.DataCase == MessageInfo.DataOneofCase.MessageContent);
+        MessageInfo? mediaPart = message.MessageInfo.FirstOrDefault(part => part.DataCase == MessageInfo.DataOneofCase.MediaContent);
         MediaPart? media       = mediaPart is null ? null : MediaPart.From(mediaPart.MediaContent) with { ActionMessageId = mediaPart.ActionMessageID };
 
         if (textPart is not null)
@@ -129,40 +129,39 @@ public sealed record ChatMessage(
             kind = media.Kind;
         }
 
-        // A system line wins over the text and the media.
         if ((int)status is >= 200 and <= 299)
         {
             kind = MessageKind.Tombstone;
         }
 
         return new ChatMessage(
-            m.MessageID,
-            m.TmpID,
-            m.ConversationID,
-            m.ParticipantID,
-            DateTimeOffset.FromUnixTimeMilliseconds(m.Timestamp / 1000),
+            message.MessageID,
+            message.TmpID,
+            message.ConversationID,
+            message.ParticipantID,
+            DateTimeOffset.FromUnixTimeMilliseconds(message.Timestamp / 1000),
             (int)status is >= 1 and <= 99,
             kind,
             text,
             status)
         {
-            Reactions        = ReactionsOf(m),
-            ReplyToId        = m.ReplyMessage?.MessageID ?? string.Empty,
-            IsRcs            = m.Type is not (1 or 2 or 3),
+            Reactions        = ReactionsOf(message),
+            ReplyToId        = message.ReplyMessage?.MessageID ?? string.Empty,
+            IsRcs            = message.Type is not (1 or 2 or 3),
             EncryptionChange = ChatFormat.EncryptionOf(status),
             Media            = media,
-            PhonePreview     = m.LinkPreview is { Title.Length: > 0 } or { Description.Length: > 0 } ? m.LinkPreview : null,
-            ReadBy           = status == MessageStatusType.OutgoingDisplayed ? m.MessageStatus?.StatusText ?? string.Empty : string.Empty,
+            PhonePreview     = message.LinkPreview is { Title.Length: > 0 } or { Description.Length: > 0 } ? message.LinkPreview : null,
+            ReadBy           = status == MessageStatusType.OutgoingDisplayed ? message.MessageStatus?.StatusText ?? string.Empty : string.Empty,
         };
     }
 
     // As GetReactions in the Go connector does: Custom uses its text, Emotify is skipped, and all other types use their
     // fixed emoji.
-    private static List<ReactionInfo> ReactionsOf(Message m)
+    private static List<ReactionInfo> ReactionsOf(Message message)
     {
         List<ReactionInfo> reactions = [];
 
-        foreach (ReactionEntry entry in m.Reactions)
+        foreach (ReactionEntry entry in message.Reactions)
         {
             EmojiType type = entry.Data?.Type ?? EmojiType.ReactionTypeUnspecified;
             string emoji   = type switch

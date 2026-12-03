@@ -261,10 +261,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         Changed();
     });
 
-    // =========================================================================
-    // NAVIGATION
-    // =========================================================================
-
     /// <summary>Shows the list of a folder, and creates and loads the list the first time.</summary>
     /// <remarks>
     /// A narrow window shows 1 pane. An open chat or Start chat closes first, as Escape does, and then the list shows.
@@ -477,14 +473,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        int current = rows.FindIndex(r => r.Id == SelectedConversationId);
+        int current = rows.FindIndex(row => row.Id == SelectedConversationId);
         int next    = current < 0 ? 0 : Math.Clamp(current + step, 0, rows.Count - 1);
         Select(rows[next].Id);
     }
-
-    // =========================================================================
-    // CONVERSATION ACTIONS
-    // =========================================================================
 
     /// <summary>Finds a conversation that the store knows, for its menu and the Details dialog.</summary>
     /// <param name="id">The conversation ID.</param>
@@ -594,16 +586,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return false;
         }
 
-        int at    = _archived.Count - 1;
-        string id = _archived[at];
-        _archived.RemoveAt(at);
+        int latest            = _archived.Count - 1;
+        string conversationId = _archived[latest];
+        _archived.RemoveAt(latest);
         HideUndo();
 
         // An archive made during the undo stays the latest, because the Undo bar shows that archive.
-        bool undone = await RunAsync(id, ConversationAction.Unarchive, offerUndo: false);
+        bool undone = await RunAsync(conversationId, ConversationAction.Unarchive, offerUndo: false);
         if (!undone && !_disposed)
         {
-            _archived.Insert(Math.Min(at, _archived.Count), id);
+            _archived.Insert(Math.Min(latest, _archived.Count), conversationId);
         }
 
         return undone;
@@ -658,15 +650,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         Changed();
     }
 
-    // =========================================================================
-    // CONNECTION BANNER
-    // =========================================================================
-
     // The controller raises StateChanged through its own post. The view model reads the state again on the UI thread.
     private void OnStateChanged(object? sender, EventArgs e) => _post(() => ApplyState(_connection.State));
 
     // The controller already posts the client events to the UI thread.
-    private void OnClientEvent(object? sender, object e) => ApplyEvent(e);
+    private void OnClientEvent(object? sender, object clientEvent) => ApplyEvent(clientEvent);
 
     internal void ApplyState(ConnectionState state)
     {
@@ -676,8 +664,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         }
 
         // A new state clears the silence. The phone is silent only after it says so again.
-        bool arrived = _state != state;
-        if (arrived)
+        bool stateChanged = _state != state;
+        if (stateChanged)
         {
             _phoneSilent = false;
         }
@@ -685,21 +673,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _state = state;
         Changed();
 
-        if (arrived && state == ConnectionState.Connected)
+        if (stateChanged && state == ConnectionState.Connected)
         {
             ReloadLists();
             Connected?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    internal void ApplyEvent(object e)
+    internal void ApplyEvent(object clientEvent)
     {
         if (_disposed)
         {
             return;
         }
 
-        switch (e)
+        switch (clientEvent)
         {
             case PhoneNotResponding:
                 _phoneSilent = true;

@@ -48,14 +48,6 @@ public sealed class RcsTests : UiTest
         WaitForGone("Bubble." + id);
     }
 
-    private static AutomationElement DialogButton(AutomationElement dialog, string name)
-    {
-        AutomationElement? button = null;
-        Wait.Until(() => (button = AppDriver.Search(dialog, e => e.ControlType == FlaUI.Core.Definitions.ControlType.Button && AppDriver.SafeName(e) == name)) is not null,
-            AppDriver.DefaultTimeout, () => $"The dialog has no '{name}' button.");
-        return button!;
-    }
-
     /// <summary>
     /// A sent message reads "Sent" when the phone echoes it. It then reads "Delivered" and "Read" as the phone
     /// reports them.
@@ -366,10 +358,10 @@ public sealed class RcsTests : UiTest
     private static void AssertPillOnRightCorner(AutomationElement bubble, AutomationElement pill)
     {
         System.Drawing.Rectangle text = bubble.BoundingRectangle;
-        System.Drawing.Rectangle on   = pill.BoundingRectangle;
-        Assert.IsTrue(on.Top < text.Bottom + 12 && on.Bottom > text.Bottom + 12, $"The pill {on} doesn't cross the bubble's bottom edge (text {text}).");
-        int middle = on.Left + (on.Width / 2);
-        Assert.IsTrue(middle >= text.Right - 2 && on.Left < text.Right + 12, $"The pill {on} isn't on the bubble's bottom-right corner (text {text}).");
+        System.Drawing.Rectangle pillBox = pill.BoundingRectangle;
+        Assert.IsTrue(pillBox.Top < text.Bottom + 12 && pillBox.Bottom > text.Bottom + 12, $"The pill {pillBox} doesn't cross the bubble's bottom edge (text {text}).");
+        int middle = pillBox.Left + (pillBox.Width / 2);
+        Assert.IsTrue(middle >= text.Right - 2 && pillBox.Left < text.Right + 12, $"The pill {pillBox} isn't on the bubble's bottom-right corner (text {text}).");
     }
 
     // For a sent message, the pill crosses the bottom edge of the bubble at its bottom-left corner. This mirrors the
@@ -377,10 +369,10 @@ public sealed class RcsTests : UiTest
     private static void AssertPillOnLeftCorner(AutomationElement bubble, AutomationElement pill)
     {
         System.Drawing.Rectangle text = bubble.BoundingRectangle;
-        System.Drawing.Rectangle on   = pill.BoundingRectangle;
-        Assert.IsTrue(on.Top < text.Bottom + 12 && on.Bottom > text.Bottom + 12, $"The pill {on} doesn't cross the bubble's bottom edge (text {text}).");
-        int middle = on.Left + (on.Width / 2);
-        Assert.IsTrue(middle <= text.Left + 2 && on.Right > text.Left - 12, $"The pill {on} isn't on the bubble's bottom-left corner (text {text}).");
+        System.Drawing.Rectangle pillBox = pill.BoundingRectangle;
+        Assert.IsTrue(pillBox.Top < text.Bottom + 12 && pillBox.Bottom > text.Bottom + 12, $"The pill {pillBox} doesn't cross the bubble's bottom edge (text {text}).");
+        int middle = pillBox.Left + (pillBox.Width / 2);
+        Assert.IsTrue(middle <= text.Left + 2 && pillBox.Right > text.Left - 12, $"The pill {pillBox} isn't on the bubble's bottom-left corner (text {text}).");
     }
 
     /// <summary>
@@ -396,9 +388,9 @@ public sealed class RcsTests : UiTest
 
         AutomationElement pill = ReactAndWait("c-ann", id, "p-ann");
         System.Drawing.Rectangle text = App.Find("Bubble." + id).BoundingRectangle;
-        System.Drawing.Rectangle on   = pill.BoundingRectangle;
+        System.Drawing.Rectangle pillBox = pill.BoundingRectangle;
 
-        Assert.IsTrue(Math.Abs(on.Left - text.Left) <= 2, $"The pill {on} doesn't start at the text's left edge (text {text}).");
+        Assert.IsTrue(Math.Abs(pillBox.Left - text.Left) <= 2, $"The pill {pillBox} doesn't start at the text's left edge (text {text}).");
     }
 
     /// <summary>
@@ -412,15 +404,15 @@ public sealed class RcsTests : UiTest
         await OpenChatAsync("Row.c-team");
         string id = SendAndWait("c-team", "Oh yeahhhh");
 
-        System.Drawing.Rectangle on      = ReactAndWait("c-team", id, "p-bo").BoundingRectangle;
+        System.Drawing.Rectangle pillBox = ReactAndWait("c-team", id, "p-bo").BoundingRectangle;
         System.Drawing.Rectangle text    = App.Find("Bubble." + id).BoundingRectangle;
         System.Drawing.Rectangle caption = App.Find("Caption." + id).BoundingRectangle;
         System.Drawing.Rectangle status  = App.Find("Sms." + id).BoundingRectangle;
 
-        Assert.IsFalse(on.IntersectsWith(caption), $"The pill {on} covers the time {caption}.");
-        Assert.IsFalse(on.IntersectsWith(status), $"The pill {on} covers the status {status}.");
+        Assert.IsFalse(pillBox.IntersectsWith(caption), $"The pill {pillBox} covers the time {caption}.");
+        Assert.IsFalse(pillBox.IntersectsWith(status), $"The pill {pillBox} covers the status {status}.");
         Assert.IsTrue(Math.Abs(status.Right - text.Right) <= 2, $"The status {status} doesn't end at the bubble's right side (text {text}).");
-        Assert.IsTrue(caption.Top >= on.Bottom - 1, $"The time {caption} didn't drop below the pill {on}.");
+        Assert.IsTrue(caption.Top >= pillBox.Bottom - 1, $"The time {caption} didn't drop below the pill {pillBox}.");
     }
 
     /// <summary>
@@ -440,7 +432,6 @@ public sealed class RcsTests : UiTest
         Assert.IsTrue(Math.Abs(after - before) <= 2, $"The time sat {before} px under the text without a reaction and {after} px with one.");
     }
 
-    // Sends a message from the draft, waits until the phone echoes it as sent, and returns its ID.
     private string SendAndWait(string conversationId, string text)
     {
         int sent = Server.Phone.Sent.Count;
@@ -590,11 +581,11 @@ public sealed class RcsTests : UiTest
         }
 
         // A log line reads: "Emoji picker open N: built in B ms, longest stall S ms, R rows made"
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(ReadLog(), @"Emoji picker open (\d+): built in \d+ ms, longest stall (\d+) ms, (\d+) rows made"))
+        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(ReadLog(), @"Emoji picker open (\d+): built in \d+ ms, longest stall (\d+) ms, (\d+) rows made"))
         {
-            Console.WriteLine(m.Value);
-            Assert.IsLessThan(300, int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), $"Open {m.Groups[1].Value} stood the app still: {m.Value}");
-            Assert.IsLessThan(40, int.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture), $"Open {m.Groups[1].Value} made too many rows: {m.Value}");
+            Console.WriteLine(match.Value);
+            Assert.IsLessThan(300, int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), $"Open {match.Groups[1].Value} stood the app still: {match.Value}");
+            Assert.IsLessThan(40, int.Parse(match.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture), $"Open {match.Groups[1].Value} made too many rows: {match.Value}");
         }
     }
 
@@ -1180,12 +1171,10 @@ public sealed class RcsTests : UiTest
         window.SetForeground();
         window.Patterns.Transform.Pattern.Resize(box.Width, 1000);
 
-        // Received
         Message link = Server.Phone.PushIncoming("c-ann", "this is a longer line of text " + url);
         CheckTallCard(link.MessageID, "preview-tall-received.png");
         double tallWidth = App.Find("Preview." + link.MessageID).BoundingRectangle.Width;
 
-        // Sent
         App.Find("Chat.Draft").Focus();
         Keyboard.Type("mine too " + url);
         Keyboard.Type(VirtualKeyShort.RETURN);
@@ -1230,8 +1219,8 @@ public sealed class RcsTests : UiTest
         // A pixel is the image when it is clearly red.
         bool IsImage(int x, int y)
         {
-            System.Drawing.Color c = capture.Bitmap.GetPixel(x - shot.Left, y - shot.Top);
-            return c.R > 150 && c.G < 90 && c.B < 90;
+            System.Drawing.Color pixel = capture.Bitmap.GetPixel(x - shot.Left, y - shot.Top);
+            return pixel.R > 150 && pixel.G < 90 && pixel.B < 90;
         }
 
         // Inside its 1 px edge, the image reaches both sides of the card.
@@ -1258,8 +1247,8 @@ public sealed class RcsTests : UiTest
         // The blue site icon shows in the site row at the bottom of the card, or nowhere when the site has none.
         bool IsIcon(int x, int y)
         {
-            System.Drawing.Color c = capture.Bitmap.GetPixel(x - shot.Left, y - shot.Top);
-            return c.B > 180 && c.R < 90 && c.G < 130;
+            System.Drawing.Color pixel = capture.Bitmap.GetPixel(x - shot.Left, y - shot.Top);
+            return pixel.B > 180 && pixel.R < 90 && pixel.G < 130;
         }
 
         bool iconShown = false;
@@ -1295,8 +1284,8 @@ public sealed class RcsTests : UiTest
             {
                 for (int x = iconRight + 3; x < card.Right - 6; x++)
                 {
-                    System.Drawing.Color c = capture.Bitmap.GetPixel(x - shot.Left, y - shot.Top);
-                    if ((c.R + c.G + c.B) / 3 > 120 && Math.Abs(c.R - c.B) < 30)
+                    System.Drawing.Color pixel = capture.Bitmap.GetPixel(x - shot.Left, y - shot.Top);
+                    if ((pixel.R + pixel.G + pixel.B) / 3 > 120 && Math.Abs(pixel.R - pixel.B) < 30)
                     {
                         textTop    = Math.Min(textTop, y);
                         textBottom = Math.Max(textBottom, y);
@@ -1306,8 +1295,8 @@ public sealed class RcsTests : UiTest
 
             // The site here is 127.0.0.1, all tall digits. The icon sits 1 px lower than their middle, at the middle of
             // the short letters of a lowercase site name.
-            double off = ((iconTop + iconBottom) / 2.0) - ((textTop + textBottom) / 2.0);
-            Assert.IsTrue(off is >= 0.5 and <= 2.5, $"The icon (rows {iconTop}-{iconBottom}) sits {off:0.0} px below the middle of the site name (rows {textTop}-{textBottom}); it should sit about 1 px below.");
+            double offset = ((iconTop + iconBottom) / 2.0) - ((textTop + textBottom) / 2.0);
+            Assert.IsTrue(offset is >= 0.5 and <= 2.5, $"The icon (rows {iconTop}-{iconBottom}) sits {offset:0.0} px below the middle of the site name (rows {textTop}-{textBottom}); it should sit about 1 px below.");
         }
 
         // The card starts under the text bubble, not inside it, and lines up with it on the outer side.
@@ -1327,9 +1316,9 @@ public sealed class RcsTests : UiTest
 
         AutomationElement pill        = ReactAndWait("c-ann", id, "p-ann");
         System.Drawing.Rectangle text = App.Find("Bubble." + id).BoundingRectangle;
-        System.Drawing.Rectangle on   = pill.BoundingRectangle;
+        System.Drawing.Rectangle pillBox = pill.BoundingRectangle;
         StringAssert.Contains(AppDriver.SafeName(pill), "\U0001F44D");
-        Assert.IsTrue(on.Top < text.Bottom + 12 && on.Bottom > text.Bottom + 12, $"The pill {on} doesn't cross the bubble's bottom edge (text {text}).");
+        Assert.IsTrue(pillBox.Top < text.Bottom + 12 && pillBox.Bottom > text.Bottom + 12, $"The pill {pillBox} doesn't cross the bubble's bottom edge (text {text}).");
 
         // On another bubble, my reaction goes in, comes back out with the same emoji, then goes in again.
         string mineId  = Find("c-ann", AnnFirst).MessageID;
@@ -1385,10 +1374,6 @@ public sealed class RcsTests : UiTest
             Assert.IsNull(App.TryFind(part + id), $"The sent SMS bubble showed {part}{id}.");
         }
     }
-
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
 
     // Waits for the focus ring state of a bubble. In a test run, the state is the item status of its text. See
     // MessageBubble.ShowFocusRing.
@@ -1487,19 +1472,18 @@ public sealed class RcsTests : UiTest
         }
 
         System.Drawing.Color hovered = Read();
-        string trace                 = string.Join(" ", samples.Select(c => $"{c.R},{c.G},{c.B}"));
+        string trace                 = string.Join(" ", samples.Select(sample => $"{sample.R},{sample.G},{sample.B}"));
         TestContext.WriteLine($"{name}: before {before}, hovered {hovered}, {samples.Count} readings: {trace}");
 
-        static bool Between(int value, int a, int b) => value >= Math.Min(a, b) - 4 && value <= Math.Max(a, b) + 4;
-        static int Strength(System.Drawing.Color c) => Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B));
+        static bool Between(int value, int first, int second) => value >= Math.Min(first, second) - 4 && value <= Math.Max(first, second) + 4;
+        static int Strength(System.Drawing.Color pixel) => Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)) - Math.Min(pixel.R, Math.Min(pixel.G, pixel.B));
 
         Assert.IsTrue(samples.Count >= 30, $"Only {samples.Count} readings of the {name} in 600 ms; too slow to catch a one-frame flash.");
-        Assert.IsTrue(samples.All(c => Between(c.R, before.R, hovered.R) && Between(c.G, before.G, hovered.G) && Between(c.B, before.B, hovered.B)),
+        Assert.IsTrue(samples.All(sample => Between(sample.R, before.R, hovered.R) && Between(sample.G, before.G, hovered.G) && Between(sample.B, before.B, hovered.B)),
             $"The {name}'s fill flashed on hover (before {before}, hovered {hovered}). Readings: {trace}");
         Assert.IsTrue(Strength(hovered) * 2 >= Strength(before), $"Hovering the {name} lost my reaction's accent (before {before}, hovered {hovered}).");
     }
 
-    // The row of the newest bubble takes keyboard focus.
     private void FocusLastRow()
     {
         AutomationElement[] rows = Rows();
@@ -1521,7 +1505,6 @@ public sealed class RcsTests : UiTest
         }
     }
 
-    // The accessible item type of a bubble, when the bubble shows.
     private string ItemType(string automationId)
     {
         string last = "";
@@ -1540,10 +1523,8 @@ public sealed class RcsTests : UiTest
     // A link to the preview page of the fake server. The app previews loopback links in test runs only.
     private string PreviewLink() => $"http://127.0.0.1:{Server.BaseUrl.Port}/preview-page";
 
-    // The newest message of the conversation on the fake phone.
     private Message Newest(string conversationId) => Server.Phone.Chats.Page(conversationId, 1, null).Page[0];
 
-    // A message of a conversation on the fake phone, found by its text.
     private Message Find(string conversationId, string text) =>
         Server.Phone.Chats.Page(conversationId, 50, null).Page.Single(m => m.MessageInfo.Count > 0 && m.MessageInfo[0].MessageContent?.Content == text);
 }

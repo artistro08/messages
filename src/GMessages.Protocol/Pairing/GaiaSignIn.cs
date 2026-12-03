@@ -128,7 +128,7 @@ public sealed partial class GaiaSignIn(GmHttpClient http, AuthData auth, GmEndpo
 
         var devices = new List<PrimaryDevice>();
         var byUuid  = new Dictionary<string, int>();
-        foreach (RPCGaiaData.Types.UnknownContainer.Types.Item2.Types.Item1 item in response.DeviceData.UnknownItems2.Where(i => i.UnknownInt4 == 1))
+        foreach (RPCGaiaData.Types.UnknownContainer.Types.Item2.Types.Item1 item in response.DeviceData.UnknownItems2.Where(entry => entry.UnknownInt4 == 1))
         {
             // As in Go, a repeated UUID points at the last entry, because Go keeps a map.
             byUuid[item.DestOrSourceUUID] = devices.Count;
@@ -186,7 +186,6 @@ public sealed partial class GaiaSignIn(GmHttpClient http, AuthData auth, GmEndpo
         return new ConfigVersion { Year = year, Month = month, Day = day, V1 = 4, V2 = 6 };
     }
 
-    // Port of baseSignInGaiaPayload.
     private SignInGaiaRequest BaseRequest() => new()
     {
         AuthMessage = new AuthMessage

@@ -58,10 +58,6 @@ public sealed partial class FakeChats
         Add(spam, NewMessage(spam, "p-bot", "You won a prize!"));
     }
 
-    // =========================================================================
-    // SEEDING
-    // =========================================================================
-
     /// <summary>
     /// Removes every conversation, message and contact.
     /// </summary>
@@ -193,10 +189,6 @@ public sealed partial class FakeChats
         }
     }
 
-    // =========================================================================
-    // ANSWERS
-    // =========================================================================
-
     // Returns one page of the conversations of a folder, newest first, after the conversation of the cursor.
     // A count of 0 returns all of them. Inbox is Active, Archive is Archived or KeepArchived, and
     // SpamBlocked is the spam or blocked folder. Like the message pages, the page sends no cursor back.
@@ -258,10 +250,6 @@ public sealed partial class FakeChats
             return [.. _contacts.Select(c => c.Clone())];
         }
     }
-
-    // =========================================================================
-    // CHANGES
-    // =========================================================================
 
     // A message of the phone itself, sent from the app. A reply carries the ID of the quoted message, as the echo of
     // the phone does. A send with media keeps the parts of the request, media first and then any caption, in order.
@@ -526,10 +514,6 @@ public sealed partial class FakeChats
             return fresh.Clone();
         }
     }
-
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
 
     private Conversation Find(string conversationId) =>
         _conversations.FirstOrDefault(c => c.ConversationID == conversationId) ?? throw new KeyNotFoundException($"No conversation {conversationId}.");
