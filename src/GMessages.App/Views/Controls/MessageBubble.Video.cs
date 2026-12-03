@@ -162,6 +162,7 @@ public sealed partial class MessageBubble
         s_playingVideo = this;
         int load       = ++_videoLoad;
         ShowVideoNote(ChatCopy.Downloading, MediaNote.Downloading);
+        _videoDownloading = true;
         try
         {
             string file = await media.GetFileAsync(part, CancellationToken.None);
@@ -169,6 +170,8 @@ public sealed partial class MessageBubble
             {
                 return;
             }
+
+            _videoDownloading = false;
 
             string playerId = PartIdOf("Video.Player.", Bubble?.PartKey ?? string.Empty);
             _video          = new VideoPlayback(XamlHost.Dispatcher, file, part.Mime, start, playerId, Bubble?.VideoName ?? ChatCopy.Video, drawFrames: true);
@@ -259,7 +262,8 @@ public sealed partial class MessageBubble
         }
     }
 
-    // Stops the inline player and releases it and its bytes. The frame and its play button show again.
+    // Stops the inline player and releases it and its bytes. The frame and its play button show again. A stop during
+    // the download also removes the Downloading note, because that download no longer plays.
     private void ReleaseVideo()
     {
         _videoLoad++;
@@ -268,8 +272,15 @@ public sealed partial class MessageBubble
             s_playingVideo = null;
         }
 
+        bool wasDownloading = _videoDownloading;
+        _videoDownloading   = false;
         if (_video is not { } video)
         {
+            if (wasDownloading && Video is not null)
+            {
+                ShowVideoNote(null, MediaNote.None);
+            }
+
             return;
         }
 

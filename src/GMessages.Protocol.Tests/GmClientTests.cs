@@ -356,6 +356,28 @@ public class GmClientTests
     }
 
     /// <summary>
+    /// A save timer callback that runs late, after a newer window opened, does not stop that window or save early.
+    /// </summary>
+    [TestMethod]
+    public async Task LateSaveCallback_DoesNotSaveEarly()
+    {
+        await using Rig rig = CreateRig();
+
+        rig.Auth.Cookies.UpdateFrom(FakeHttpHandler.Response(HttpStatusCode.OK, setCookies: "SID=first; Path=/"));
+        rig.Auth.Cookies.UpdateFrom(FakeHttpHandler.Response(HttpStatusCode.OK, setCookies: "SID=second; Path=/"));
+        (TimerCallback Callback, object? State) firstWindow = rig.Time.Callbacks.Last();
+        rig.Time.Advance(GmClient.SaveDebounce);
+        Assert.AreEqual("second", rig.Store.Load()!.Cookies.Snapshot()["SID"]);
+
+        rig.Auth.Cookies.UpdateFrom(FakeHttpHandler.Response(HttpStatusCode.OK, setCookies: "SID=third; Path=/"));
+        firstWindow.Callback(firstWindow.State);
+        Assert.AreEqual("second", rig.Store.Load()!.Cookies.Snapshot()["SID"], "the late callback saved early");
+
+        rig.Time.Advance(GmClient.SaveDebounce);
+        Assert.AreEqual("third", rig.Store.Load()!.Cookies.Snapshot()["SID"], "the new window still saves");
+    }
+
+    /// <summary>
     /// Dispose still writes a pending debounced save when the background ack flush fails with a non-cancel error
     /// while the long poll stops. The error is an aborted socket. Dispose does not throw.
     /// </summary>

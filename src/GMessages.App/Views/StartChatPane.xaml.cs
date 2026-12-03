@@ -40,6 +40,9 @@ public sealed partial class StartChatPane : UserControl
     /// <summary>Gets the text of Go for bindings.</summary>
     public static string GoText => ChatCopy.StartChatGo;
 
+    /// <summary>Gets the screen reader name of the search box for bindings.</summary>
+    public static string QueryText => ChatCopy.StartChatQuery;
+
     /// <summary>Gets or sets the state of the pane, or null while the pane is closed.</summary>
     public StartChatViewModel? StartChat
     {

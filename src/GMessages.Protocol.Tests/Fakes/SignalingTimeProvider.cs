@@ -25,11 +25,15 @@ internal sealed class SignalingTimeProvider : FakeTimeProvider
     /// <returns>The number of timers created with that due time.</returns>
     public int CountTimers(TimeSpan dueTime) => DueTimes.Count(d => d == dueTime);
 
+    /// <summary>Gets the callback of every created timer, in creation order. A test can run one late.</summary>
+    public ConcurrentQueue<(TimerCallback Callback, object? State)> Callbacks { get; } = new();
+
     /// <inheritdoc/>
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         ITimer timer = base.CreateTimer(callback, state, dueTime, period);
         DueTimes.Enqueue(dueTime);
+        Callbacks.Enqueue((callback, state));
         TimerCreated.Release();
         return timer;
     }

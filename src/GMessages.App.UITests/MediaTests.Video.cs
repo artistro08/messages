@@ -88,6 +88,30 @@ public sealed partial class MediaTests
     }
 
     /// <summary>
+    /// A second video that plays while the first still downloads removes the Downloading note of the first.
+    /// </summary>
+    [TestMethod]
+    public async Task Video_SecondPlayDuringDownload_ClearsTheFirstNote()
+    {
+        await OpenMediaChatAsync();
+        Message second = PushVideo();
+        App.Find("Video.Play." + second.MessageID);
+
+        // The frame of a video can download the whole file, so the delay starts before the first video arrives.
+        Server.MediaDownloadDelay    = TimeSpan.FromSeconds(60);
+        Message first                = PushVideo();
+        AutomationElement firstFrame = App.Find("Bubble.Video." + first.MessageID);
+        App.Find("Video.Play." + first.MessageID).Patterns.Invoke.Pattern.Invoke();
+        WaitForStatus(firstFrame, "Downloading");
+
+        Server.MediaDownloadDelay = TimeSpan.Zero;
+        App.Find("Video.Play." + second.MessageID).Patterns.Invoke.Pattern.Invoke();
+        WaitForStatus(App.Find("Video.Player." + second.MessageID), "Playing");
+        Wait.Until(() => string.IsNullOrEmpty(firstFrame.Properties.ItemStatus.ValueOrDefault), AppDriver.DefaultTimeout,
+            () => $"The first video still shows '{firstFrame.Properties.ItemStatus.ValueOrDefault}'.");
+    }
+
+    /// <summary>
     /// A click on the frame opens the video in the viewer, and it plays. The viewer has Open in default app in place
     /// of Open in Photos. Escape stops the video and closes the viewer. The chat stays open, and focus returns to the
     /// frame.

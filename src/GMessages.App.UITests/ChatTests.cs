@@ -681,6 +681,7 @@ public sealed class ChatTests : UiTest
         // Start chat takes the place of the open chat.
         await OpenAnnAsync();
         App.Find("Main.StartChat").Patterns.Invoke.Pattern.Invoke();
+        Assert.AreEqual(ChatCopy.StartChatQuery, AppDriver.SafeName(App.Find("StartChat.Query")), "Narrator has no name for the search box.");
         App.Find("StartChat.Query").Patterns.Value.Pattern.SetValue("Ann");
         Wait.Until(() => App.TryFind("Chat.Draft") is null && App.TryFind("Main.EmptyState") is null, AppDriver.DefaultTimeout,
             () => "The chat pane or the empty state still showed under Start chat.");

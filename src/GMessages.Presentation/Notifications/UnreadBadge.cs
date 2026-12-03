@@ -20,6 +20,7 @@ public sealed class UnreadBadge(Func<IEnumerable<ConversationInfo>> conversation
 
     private readonly Lock _lock = new();
     private ITimer? _pending;
+    private int _pendingGeneration;
 
     /// <summary>
     /// Counts the conversations that the badge shows.
@@ -44,7 +45,13 @@ public sealed class UnreadBadge(Func<IEnumerable<ConversationInfo>> conversation
     {
         lock (_lock)
         {
-            _pending ??= time.CreateTimer(_ => Fire(), null, Debounce, Timeout.InfiniteTimeSpan);
+            if (_pending is not null)
+            {
+                return;
+            }
+
+            int generation = ++_pendingGeneration;
+            _pending       = time.CreateTimer(_ => Fire(generation), null, Debounce, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -62,12 +69,13 @@ public sealed class UnreadBadge(Func<IEnumerable<ConversationInfo>> conversation
     /// </summary>
     public void Dispose() => Cancel();
 
-    // The count happens at the end of the debounce, so the count includes every change in the burst.
-    private void Fire()
+    // The count happens at the end of the debounce, so the count includes every change in the burst. A callback that
+    // already runs when Clear and Update replace its timer must not stop the new timer.
+    private void Fire(int generation)
     {
         lock (_lock)
         {
-            if (_pending is null)
+            if (_pending is null || generation != _pendingGeneration)
             {
                 return;
             }

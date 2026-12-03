@@ -73,6 +73,7 @@ public sealed partial class GmClient : IMessagingClient, IAsyncDisposable
     private readonly Lock _saveLock  = new();
     private readonly Lock _writeLock = new();
     private ITimer? _saveTimer;
+    private int _saveTimerGeneration;
     private DateTimeOffset _lastSaveStart = DateTimeOffset.MinValue;
     private bool _savesStopped;
     private bool _savesSuspended;

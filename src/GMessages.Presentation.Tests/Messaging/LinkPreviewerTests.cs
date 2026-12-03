@@ -723,6 +723,31 @@ public sealed class LinkPreviewerTests
         Assert.IsNull(preview.Icon);
     }
 
+    /// <summary>
+    /// An icon fetch that fails on a network error gives a card without an icon. The next link to the site tries again.
+    /// </summary>
+    [TestMethod]
+    public async Task Get_IconFetchFails_NextLinkTriesAgain()
+    {
+        byte[] icon     = [7, 7, 7];
+        bool iconsReady = false;
+        var handler     = new FakeHttpHandler
+        {
+            Respond = (_, r) => !r.Url.EndsWith("/favicon.ico", StringComparison.Ordinal) ? HtmlResponse(Html)
+                : iconsReady ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/x-icon", icon)
+                : throw new HttpRequestException("network down"),
+        };
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+
+        LinkPreview? first = await previewer.GetAsync(new Uri("https://www.example.com/a"), CancellationToken.None);
+        iconsReady         = true;
+        LinkPreview? second = await previewer.GetAsync(new Uri("https://www.example.com/b"), CancellationToken.None);
+
+        Assert.IsNotNull(first);
+        Assert.IsNull(first.Icon);
+        CollectionAssert.AreEqual(icon, second!.Icon);
+    }
+
     [TestMethod]
     public async Task Get_SecondCall_Cached()
     {

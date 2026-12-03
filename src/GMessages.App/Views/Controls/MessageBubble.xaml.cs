@@ -294,6 +294,7 @@ public sealed partial class MessageBubble : UserControl
     private MediaPart? _videoPart;
     private MessageBubbleViewModel? _videoBubble;
     private int _videoLoad;
+    private bool _videoDownloading;
     private VideoPlayback? _video;
 
     // The still frame of the video after it shows. The viewer grows it out of the bubble before its player replaces it.

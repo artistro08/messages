@@ -28,6 +28,7 @@
             <TextBox
                 x:Name="QueryBox"
                 AutomationProperties.AutomationId="StartChat.Query"
+                AutomationProperties.Name="{x:Bind local:StartChatPane.QueryText}"
                 Text="{x:Bind StartChat.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}" />
             <Button
                 Grid.Column="1"

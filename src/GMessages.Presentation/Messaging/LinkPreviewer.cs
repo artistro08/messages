@@ -734,7 +734,7 @@ public sealed partial class LinkPreviewer : IDisposable
             return null;
         }
 
-        return (await GetBodyAsync(uri, mime, maxBytes, PictureTimeout, ct).ConfigureAwait(false))?.Body;
+        return (await GetBodyAsync(uri, mime, maxBytes, PictureTimeout, ct: ct).ConfigureAwait(false))?.Body;
     }
 
     /// <inheritdoc />
@@ -773,7 +773,7 @@ public sealed partial class LinkPreviewer : IDisposable
             // picture.
             Task<byte[]?> iconFetch = GetIconAsync(declaredIcon, site);
             byte[]? image           = card.Image is { } imageUrl ? (await GetBodyAsync(imageUrl, "image/*", MaxImageBytes, PictureTimeout).ConfigureAwait(false))?.Body : null;
-            byte[]? icon            = await iconFetch.ConfigureAwait(false);
+            byte[]? icon            = await IconOrNullAsync(iconFetch).ConfigureAwait(false);
             return new LinkPreview(url, card.Title, card.Site, image is null ? null : await ShrinkAsync(image).ConfigureAwait(false), card.Description, icon);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -841,7 +841,8 @@ public sealed partial class LinkPreviewer : IDisposable
     }
 
     // Links to the same site share one icon fetch, so the icon downloads and stays in memory once. A site with no icon
-    // keeps its null result. Only a faulted or canceled fetch starts again. The cache drops all icons at CacheSize sites.
+    // keeps its null result. A fetch that failed on a network error faults, so the next link fetches again. The cache
+    // drops all icons at CacheSize sites.
     private Task<byte[]?> GetIconAsync(Uri? declared, Uri site)
     {
         string key = declared?.AbsoluteUri ?? site.GetLeftPart(UriPartial.Authority);
@@ -864,19 +865,43 @@ public sealed partial class LinkPreviewer : IDisposable
     }
 
     // Fetches the site icon from the first of IconCandidates that answers with bytes. A site with none, or an answer
-    // that is not an image, gives no icon.
+    // that is not an image, gives no icon. When no candidate gives an icon and a request failed, the task faults.
     private async Task<byte[]?> FetchIconAsync(Uri? declared, Uri site)
     {
+        bool requestFailed = false;
         foreach (Uri icon in IconCandidates(declared, site))
         {
-            if (IsAllowed(icon, _allowLoopback)
-                && (await GetBodyAsync(icon, "image/*", MaxIconBytes, IconTimeout).ConfigureAwait(false))?.Body is { Length: > 0 } bytes)
+            if (!IsAllowed(icon, _allowLoopback))
             {
-                return bytes;
+                continue;
+            }
+
+            try
+            {
+                if ((await GetBodyAsync(icon, "image/*", MaxIconBytes, IconTimeout, throwOnError: true).ConfigureAwait(false))?.Body is { Length: > 0 } bytes)
+                {
+                    return bytes;
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                requestFailed = true;
             }
         }
 
-        return null;
+        return requestFailed ? throw new HttpRequestException("No icon candidate answered.") : null;
+    }
+
+    private static async Task<byte[]?> IconOrNullAsync(Task<byte[]?> iconFetch)
+    {
+        try
+        {
+            return await iconFetch.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -951,7 +976,8 @@ public sealed partial class LinkPreviewer : IDisposable
 
     // Sends 1 GET within the time and size limits, for the wanted type. Each hop, redirects included, must be allowed
     // and must not go through the proxy of the system. Else the method logs the reason or error type and gives null.
-    private async Task<(byte[] Body, string? CharSet, Uri Final)?> GetBodyAsync(Uri url, string accept, long maxBytes, TimeSpan timeLimit, CancellationToken ct = default)
+    // With throwOnError, an error throws after the log, so the caller can tell it from a refused answer.
+    private async Task<(byte[] Body, string? CharSet, Uri Final)?> GetBodyAsync(Uri url, string accept, long maxBytes, TimeSpan timeLimit, bool throwOnError = false, CancellationToken ct = default)
     {
         try
         {
@@ -982,6 +1008,11 @@ public sealed partial class LinkPreviewer : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             LogError(ex);
+            if (throwOnError)
+            {
+                throw;
+            }
+
             return null;
         }
     }
