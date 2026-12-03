@@ -67,12 +67,11 @@ public sealed class AppPaths
             return new AppPaths(testDataDir);
         }
 
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 #if DEBUG
-        return new AppPaths(Path.Combine(local, AppInfo.DisplayName + ".Debug"));
+        return new AppPaths(Path.Combine(localAppData, AppInfo.DisplayName + ".Debug"));
 #else
-        return new AppPaths(Path.Combine(local, AppInfo.DisplayName));
+        return new AppPaths(Path.Combine(localAppData, AppInfo.DisplayName));
 #endif
     }
-
 }

@@ -4,6 +4,7 @@ using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Media;
+using WinRT;
 
 namespace GMessages.App.Views;
 
@@ -156,7 +157,7 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
     // the first row.
     private Grid Row(int index, string keys, string action)
     {
-        var row = new Grid { Style = (Style)Resources["ShortcutRowStyle"] };
+        var row = new Grid { Style = Resources["ShortcutRowStyle"].As<Style>() };
         if (index == 0)
         {
             row.BorderThickness = new Thickness(0);
@@ -172,14 +173,14 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
         // "Shift + +" splits into Shift and +, so the plus key keeps its cap.
         var caps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         string[] parts = keys.Split(" + ");
-        for (int k = 0; k < parts.Length; k++)
+        for (int partIndex = 0; partIndex < parts.Length; partIndex++)
         {
-            if (k > 0)
+            if (partIndex > 0)
             {
-                caps.Children.Add(new TextBlock { Text = "+", Style = (Style)Resources["KeyJoinerStyle"] });
+                caps.Children.Add(new TextBlock { Text = "+", Style = Resources["KeyJoinerStyle"].As<Style>() });
             }
 
-            caps.Children.Add(Cap(parts[k], $"Shortcuts.Key.{index}.{k}"));
+            caps.Children.Add(Cap(parts[partIndex], $"Shortcuts.Key.{index}.{partIndex}"));
         }
 
         Grid.SetColumn(caps, 1);
@@ -206,11 +207,11 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
         };
         if (glyph is not null)
         {
-            text.FontFamily = (FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
+            text.FontFamily = Application.Current.Resources["SymbolThemeFontFamily"].As<FontFamily>();
             AutomationProperties.SetName(text, key);
         }
 
         AutomationProperties.SetAutomationId(text, automationId);
-        return new Border { Style = (Style)Resources["KeyCapStyle"], Child = text };
+        return new Border { Style = Resources["KeyCapStyle"].As<Style>(), Child = text };
     }
 }

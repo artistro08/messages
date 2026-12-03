@@ -99,8 +99,8 @@ public static class EmojiCatalog
     /// <returns>The matching categories in order, each with its matching emoji in order.</returns>
     public static IReadOnlyList<(string Name, IReadOnlyList<(string Emoji, string Words)> Emoji)> Search(string? query)
     {
-        string[] typed = (query ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (typed.Length == 0)
+        string[] typedWords = (query ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (typedWords.Length == 0)
         {
             return Categories;
         }
@@ -108,7 +108,7 @@ public static class EmojiCatalog
         var found = new List<(string Name, IReadOnlyList<(string Emoji, string Words)> Emoji)>();
         foreach ((string name, IReadOnlyList<(string Emoji, string Words)> emoji) in Categories)
         {
-            List<(string Emoji, string Words)> matches = [.. emoji.Where(e => typed.All(t => Matches(e.Words, t)))];
+            List<(string Emoji, string Words)> matches = [.. emoji.Where(entry => typedWords.All(typed => Matches(entry.Words, typed)))];
             if (matches.Count > 0)
             {
                 found.Add((name, matches));

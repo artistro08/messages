@@ -85,6 +85,7 @@ internal sealed class NotificationService(ChatStore store, AppSettings settings,
                 AppLog.NotificationFailed(logger, "register icon", ex.GetType().Name, ex.HResult);
                 _manager.Register();
             }
+
             _registered = true;
             AppLog.NotificationsRegistered(logger);
         }
@@ -144,7 +145,6 @@ internal sealed class NotificationService(ChatStore store, AppSettings settings,
     /// <param name="conversationId">The conversation ID.</param>
     public void RemoveConversation(string conversationId)
     {
-        // A snoozed toast of this chat does not come back.
         _toasts.RemoveConversation(conversationId);
         _ = RunAsync("remove", () => _manager.RemoveByGroupAsync(conversationId).AsTask());
     }
@@ -281,10 +281,19 @@ internal sealed class NotificationService(ChatStore store, AppSettings settings,
         }
 
         await Task.Delay(TimeSpan.FromMinutes(settings.SnoozeMinutes));
-        if (_toasts.Wake(toast))
+        if (!_toasts.Wake(toast))
+        {
+            return;
+        }
+
+        try
         {
             Show(toast.Xml, toast.Tag, toast.Group);
             AppLog.ToastShown(logger, toast.Tag, toast.Group);
+        }
+        catch (Exception ex)
+        {
+            AppLog.NotificationFailed(logger, "snooze", ex.GetType().Name, ex.HResult);
         }
     }
 
@@ -299,7 +308,6 @@ internal sealed class NotificationService(ChatStore store, AppSettings settings,
         }
         catch (Exception ex)
         {
-            // The tray must survive the failure. The log holds it.
             AppLog.NotificationFailed(logger, action, ex.GetType().Name, ex.HResult);
         }
     }

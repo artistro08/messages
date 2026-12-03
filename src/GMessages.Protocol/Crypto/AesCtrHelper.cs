@@ -31,18 +31,12 @@ public sealed class AesCtrHelper(byte[] aesKey, byte[] hmacKey)
     /// <summary>
     /// Creates a helper with new random 32-byte AES and HMAC keys.
     /// </summary>
-    /// <remarks>
-    /// Ported from <c>NewAESCTRHelper</c>.
-    /// </remarks>
     /// <returns>A new helper.</returns>
     public static AesCtrHelper CreateRandom() => new(RandomNumberGenerator.GetBytes(32), RandomNumberGenerator.GetBytes(32));
 
     /// <summary>
     /// Encrypts and authenticates <paramref name="plaintext"/> with a random IV.
     /// </summary>
-    /// <remarks>
-    /// The output is <c>ciphertext || iv || hmac</c>. Thus it is always 48 bytes longer than the input.
-    /// </remarks>
     /// <param name="plaintext">The data to encrypt.</param>
     /// <returns>The encrypted payload.</returns>
     public byte[] Encrypt(ReadOnlySpan<byte> plaintext)
@@ -60,9 +54,6 @@ public sealed class AesCtrHelper(byte[] aesKey, byte[] hmacKey)
     /// <summary>
     /// Verifies the MAC and decrypts a payload from <see cref="Encrypt"/>.
     /// </summary>
-    /// <remarks>
-    /// The method checks the MAC in constant time before it decrypts. Thus it never processes changed data.
-    /// </remarks>
     /// <param name="data">The <c>ciphertext || iv || hmac</c> payload.</param>
     /// <returns>The plaintext.</returns>
     /// <exception cref="CryptographicException">The input is shorter than 48 bytes ("input data is too short") or the MAC is wrong ("HMAC mismatch").</exception>
@@ -96,8 +87,8 @@ public sealed class AesCtrHelper(byte[] aesKey, byte[] hmacKey)
         for (int offset = 0; offset < input.Length; offset += BlockSize)
         {
             aes.EncryptEcb(counter, stream, PaddingMode.None);
-            int n = Math.Min(BlockSize, input.Length - offset);
-            for (int i = 0; i < n; i++)
+            int count = Math.Min(BlockSize, input.Length - offset);
+            for (int i = 0; i < count; i++)
             {
                 output[offset + i] = (byte)(input[offset + i] ^ stream[i]);
             }

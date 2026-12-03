@@ -602,10 +602,10 @@ public sealed partial class MediaTests : UiTest
         // The sample point is inside the circle and clear of the ×, so it reads the fill.
         var at = new System.Drawing.Point(remove.Left + (remove.Width / 2), remove.Top + 4);
         Thread.Sleep(300);
-        System.Drawing.Color resting = PixelAt(at);
+        System.Drawing.Color resting = PixelAt(at.X, at.Y);
         PointerInput.Hover(remove);
         Thread.Sleep(400);
-        System.Drawing.Color hovered = PixelAt(at);
+        System.Drawing.Color hovered = PixelAt(at.X, at.Y);
 
         int change = Math.Abs(resting.R - hovered.R) + Math.Abs(resting.G - hovered.G) + Math.Abs(resting.B - hovered.B);
         Assert.IsTrue(change < 30, $"The × circle's fill went from {resting} to {hovered} on hover.");
@@ -1287,7 +1287,7 @@ public sealed partial class MediaTests : UiTest
         App.Find("Chat.CancelRecording").Patterns.Invoke.Pattern.Invoke();
         Wait.Until(() => VoiceTempFiles().Length == 0, AppDriver.DefaultTimeout, () => "Cancel recording kept the temp file.");
         Wait.Until(() => App.TryFind("Chat.StopRecording") is null, AppDriver.DefaultTimeout, () => "The recording bar stayed after Cancel.");
-        Assert.IsNull(App.TryFind("Chat.VoiceLength"), "A cancelled recording left a preview chip.");
+        Assert.IsNull(App.TryFind("Chat.VoiceLength"), "A canceled recording left a preview chip.");
         Assert.IsEmpty(Server.Phone.Sent, "Cancel recording sent something.");
     }
 
@@ -1335,10 +1335,6 @@ public sealed partial class MediaTests : UiTest
         Assert.AreEqual("ms-settings:privacy-microphone", File.ReadAllLines(launched)[^1], "Open settings opened another page.");
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     // The microphone of the test hook records the voice fixture.
     private async Task FakeMicrophoneAsync()
     {
@@ -1366,14 +1362,6 @@ public sealed partial class MediaTests : UiTest
                 && double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) > 0
                 && parts[3] == "Media";
         }, AppDriver.DefaultTimeout, () => $"The voice player never played: '{last}'.");
-    }
-
-    private static AutomationElement DialogButton(AutomationElement dialog, string name)
-    {
-        AutomationElement? button = null;
-        Wait.Until(() => (button = AppDriver.Search(dialog, e => e.ControlType == FlaUI.Core.Definitions.ControlType.Button && AppDriver.SafeName(e) == name)) is not null,
-            AppDriver.DefaultTimeout, () => $"The dialog has no '{name}' button.");
-        return button!;
     }
 
     // The app can hold the file open for writing, so the read shares the file with the writer.
@@ -1563,26 +1551,13 @@ public sealed partial class MediaTests : UiTest
 
     private static bool HasText(AutomationElement root, string text) => AppDriver.Search(root, e => AppDriver.SafeName(e) == text) is not null;
 
-    // The screen pixel in the middle of an element. The read waits until the fade of the element has finished.
+    // The screen pixel in the middle of an element, after the fade of the element ends.
     private System.Drawing.Color CenterPixel(AutomationElement element)
     {
         App.WaitForWindow(AppInfo.WindowTitle, AppDriver.DefaultTimeout).SetForeground();
         Thread.Sleep(500);
         System.Drawing.Rectangle box = element.BoundingRectangle;
-        using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(box.X + (box.Width / 2), box.Y + (box.Height / 2), 1, 1));
-        return capture.Bitmap.GetPixel(0, 0);
-    }
-
-    // The message list sits on its newest message when it is less than 1 px short of its end.
-    private void AssertAtNewest(string what)
-    {
-        AutomationElement list = App.Find("Chat.Messages");
-        var scroll             = list.Patterns.Scroll.Pattern;
-        double viewSize        = scroll.VerticalViewSize.ValueOrDefault;
-        double viewport        = list.BoundingRectangle.Height;
-        double scrollable      = viewSize is > 0 and < 100 ? viewport * 100 / viewSize - viewport : 0;
-        double shortBy         = (100 - scroll.VerticalScrollPercent.ValueOrDefault) / 100 * scrollable;
-        Assert.IsTrue(shortBy < 1, $"{what} left the list {shortBy:0.0} px short of the newest message.");
+        return PixelAt(box.X + (box.Width / 2), box.Y + (box.Height / 2));
     }
 
     /// <summary>

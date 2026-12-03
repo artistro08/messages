@@ -25,7 +25,7 @@ public static class ExceptionText
         IEnumerable<string> frames = error.StackTrace
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.StartsWith("at ", StringComparison.Ordinal) ? line[3..] : line)
-            .Select(line => line.IndexOf(" in ", StringComparison.Ordinal) is int at and >= 0 ? line[..at] : line);
+            .Select(line => line.IndexOf(" in ", StringComparison.Ordinal) is int pathStart and >= 0 ? line[..pathStart] : line);
         return string.Join(" < ", frames);
     }
 

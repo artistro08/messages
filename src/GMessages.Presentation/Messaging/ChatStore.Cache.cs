@@ -6,16 +6,12 @@ namespace GMessages.Presentation.Messaging;
 /// <summary>
 /// Holds the memory caches: slim conversation records, the newest page of recent chats, and the ring of notified IDs.
 /// </summary>
-/// <remarks>
-/// This part of <see cref="ChatStore"/> holds the memory caches. ChatStore.cs holds the other members.
-/// </remarks>
 public sealed partial class ChatStore
 {
-    // Caches and saves a protocol conversation. It raises ConversationChanged when the cache changed.
-    private ConversationInfo CacheConversation(Conversation c, int generation)
+    private ConversationInfo CacheConversation(Conversation conversation, int generation)
     {
-        ConversationInfo info = WithSnippetMedia(ConversationInfo.From(c));
-        SaveConversation(c, generation);
+        ConversationInfo info = WithSnippetMedia(ConversationInfo.From(conversation));
+        SaveConversation(conversation, generation);
         if (Upsert(info, live: false))
         {
             ConversationChanged?.Invoke(this, info);
@@ -35,14 +31,14 @@ public sealed partial class ChatStore
             return info;
         }
 
-        if (_cache.GetValueOrDefault(info.Id) is { SnippetMedia.Length: > 0 } old && old.LatestMessageId == info.LatestMessageId)
+        if (_cache.GetValueOrDefault(info.Id) is { SnippetMedia.Length: > 0 } cached && cached.LatestMessageId == info.LatestMessageId)
         {
-            return info with { SnippetMedia = old.SnippetMedia };
+            return info with { SnippetMedia = cached.SnippetMedia };
         }
 
-        if (_liveMedia.TryGetValue(info.Id, out (string MessageId, string Label) live) && live.MessageId == info.LatestMessageId)
+        if (_liveMedia.TryGetValue(info.Id, out (string MessageId, string Label) liveMedia) && liveMedia.MessageId == info.LatestMessageId)
         {
-            return info with { SnippetMedia = live.Label };
+            return info with { SnippetMedia = liveMedia.Label };
         }
 
         MediaPart? media;
@@ -61,15 +57,15 @@ public sealed partial class ChatStore
         _me ??= info.Participants.FirstOrDefault(p => p.IsMe);
         if (live)
         {
-            _liveAt[info.Id] = Stopwatch.GetTimestamp();
+            _liveChangedAt[info.Id] = Stopwatch.GetTimestamp();
         }
 
-        ConversationInfo? old = _cache.GetValueOrDefault(info.Id);
-        _cache[info.Id]       = info;
+        ConversationInfo? previous = _cache.GetValueOrDefault(info.Id);
+        _cache[info.Id]            = info;
 
-        return old is null
-            || old with { Participants = info.Participants } != info
-            || !old.Participants.SequenceEqual(info.Participants);
+        return previous is null
+            || previous with { Participants = info.Participants } != info
+            || !previous.Participants.SequenceEqual(info.Participants);
     }
 
     // The page becomes the most recently used, and the least recently used page past 20 goes. Some messages arrived
@@ -85,10 +81,10 @@ public sealed partial class ChatStore
             }
 
             List<ChatMessage> merged = [.. page];
-            if (_pages.Remove(conversationId, out List<ChatMessage>? old) && page.Count > 0)
+            if (_pages.Remove(conversationId, out List<ChatMessage>? previous) && page.Count > 0)
             {
                 DateTimeOffset newest = page.Max(m => m.Time);
-                merged.AddRange(old.Where(m => m.Time > newest && !page.Any(p => SameMessage(p, m))));
+                merged.AddRange(previous.Where(m => m.Time > newest && !page.Any(p => SameMessage(p, m))));
                 if (merged.Count > PageSize)
                 {
                     merged.RemoveRange(0, merged.Count - PageSize);
@@ -123,8 +119,8 @@ public sealed partial class ChatStore
 
             page.RemoveAll(m => SameMessage(m, message));
 
-            int at = page.FindLastIndex(m => m.Time <= message.Time) + 1;
-            page.Insert(at, message);
+            int insertAt = page.FindLastIndex(m => m.Time <= message.Time) + 1;
+            page.Insert(insertAt, message);
             if (page.Count > PageSize)
             {
                 page.RemoveAt(0);
@@ -159,17 +155,17 @@ public sealed partial class ChatStore
     // True the first time the store sees the message ID.
     private bool MarkNotified(string messageId)
     {
-        lock (_ringLock)
+        lock (_notifiedLock)
         {
-            if (!_ringSet.Add(messageId))
+            if (!_notifiedIds.Add(messageId))
             {
                 return false;
             }
 
-            _ring.Enqueue(messageId);
-            if (_ring.Count > NotifiedRingSize)
+            _notifiedOrder.Enqueue(messageId);
+            if (_notifiedOrder.Count > NotifiedRingSize)
             {
-                _ringSet.Remove(_ring.Dequeue());
+                _notifiedIds.Remove(_notifiedOrder.Dequeue());
             }
 
             return true;

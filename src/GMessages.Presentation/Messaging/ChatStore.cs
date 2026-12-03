@@ -42,7 +42,6 @@ public sealed partial class ChatStore : IDisposable
 
     private const int NotifiedRingSize = 256;
 
-    // A message older than this is never new. A reaction or a status update to an old message must not notify.
     private static readonly TimeSpan NewMessageAge = TimeSpan.FromDays(1);
 
     private readonly ConnectionController _connection;
@@ -65,9 +64,10 @@ public sealed partial class ChatStore : IDisposable
 
     private readonly ConcurrentDictionary<string, ConversationInfo> _cache = new();
 
-    private readonly Lock _ringLock = new();
-    private readonly Queue<string> _ring = new();
-    private readonly HashSet<string> _ringSet = [];
+    // The last notified message IDs, oldest first, and the same IDs as a set for a fast check.
+    private readonly Lock _notifiedLock = new();
+    private readonly Queue<string> _notifiedOrder = new();
+    private readonly HashSet<string> _notifiedIds = [];
 
     // The newest page of each of the last 20 opened conversations, oldest message first. The dictionary order is
     // least recently used first.
@@ -88,7 +88,7 @@ public sealed partial class ChatStore : IDisposable
 
     // When each conversation last changed live, as a Stopwatch timestamp. A list page that the store asked for before
     // that time keeps the live copy.
-    private readonly ConcurrentDictionary<string, long> _liveAt = new();
+    private readonly ConcurrentDictionary<string, long> _liveChangedAt = new();
 
     // The unsent draft of each conversation. The database keeps the text, so the draft outlives the window and the
     // app. The files stay in memory only.
@@ -249,7 +249,7 @@ public sealed partial class ChatStore : IDisposable
 
         // A cleared draft stays as an empty entry, so a saved draft that LoadSavedAsync loads late cannot bring it
         // back.
-        bool textChanged = !_drafts.TryGetValue(conversationId, out string? old) || old != text;
+        bool textChanged = !_drafts.TryGetValue(conversationId, out string? previousText) || previousText != text;
         _drafts[conversationId] = text;
         if (textChanged || filesChanged)
         {
@@ -331,9 +331,9 @@ public sealed partial class ChatStore : IDisposable
             // A conversation with no snippet text names the media of its saved newest message. The reads run before
             // the reset lock, so a Reset on the UI thread never waits for them.
             List<ConversationInfo> infos = [];
-            foreach (Conversation c in saved)
+            foreach (Conversation savedConversation in saved)
             {
-                ConversationInfo info = ConversationInfo.From(c);
+                ConversationInfo info = ConversationInfo.From(savedConversation);
                 if (info.Snippet.Length == 0 && info.LatestMessageId.Length > 0 && database.LoadMessage(info.Id, info.LatestMessageId) is { } latest
                     && ChatMessage.From(latest).Media is { } media)
                 {
@@ -362,7 +362,7 @@ public sealed partial class ChatStore : IDisposable
                 // A newer encryption line that the store saw during the load wins.
                 foreach ((string id, (bool Encrypted, long At) state) in encryption)
                 {
-                    _encryption.AddOrUpdate(id, state, (_, old) => state.At > old.At ? state : old);
+                    _encryption.AddOrUpdate(id, state, (_, known) => state.At > known.At ? state : known);
                 }
 
                 // A draft that the user typed during the load wins.
@@ -402,16 +402,15 @@ public sealed partial class ChatStore : IDisposable
             return ([], null);
         }
 
-        // The log gets counts only, so it shows where paging stops.
         LogConversationPage(folder, PageSize, cursor is not null, response.Conversations.Count, response.Cursor is not null);
 
         // A conversation that changed live during the wait keeps the live copy. The phone made the page before the
         // change. Until the next update, the page copy can show a read chat as unread, without its newest message.
         List<ConversationInfo> result = [];
-        foreach (Conversation c in response.Conversations)
+        foreach (Conversation conversation in response.Conversations)
         {
-            bool newerHere = _liveAt.TryGetValue(c.ConversationID, out long changed) && changed > asked;
-            result.Add(newerHere && Find(c.ConversationID) is { } kept ? kept : CacheConversation(c, generation));
+            bool newerHere = _liveChangedAt.TryGetValue(conversation.ConversationID, out long changed) && changed > asked;
+            result.Add(newerHere && Find(conversation.ConversationID) is { } kept ? kept : CacheConversation(conversation, generation));
         }
 
         // When the phone sends no cursor, the next page starts at the oldest conversation of this page. The cursor time
@@ -551,7 +550,7 @@ public sealed partial class ChatStore : IDisposable
 
         lock (_pagesLock)
         {
-            if (_pages.TryGetValue(conversationId, out List<ChatMessage>? page) && page.FirstOrDefault(m => m.Id == messageId) is { } hit)
+            if (_pages.TryGetValue(conversationId, out List<ChatMessage>? page) && page.Find(m => m.Id == messageId) is { } hit)
             {
                 return hit;
             }
@@ -821,16 +820,7 @@ public sealed partial class ChatStore : IDisposable
             }
         }
 
-        if (_database is not null)
-        {
-            _ = EnqueueAsync(database =>
-            {
-                if (generation == Generation)
-                {
-                    database.DeleteMessage(conversationId, messageId);
-                }
-            });
-        }
+        SaveIfCurrent(conversationId, generation, database => database.DeleteMessage(conversationId, messageId));
     }
 
     // No ConfigureAwait(false): the store must raise ConversationChanged on the thread of the caller.
@@ -854,7 +844,6 @@ public sealed partial class ChatStore : IDisposable
     // Only \r\n and \r change, so other characters in the text go as typed.
     private static string AndroidLineBreaks(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
-    // The SIM card of the default outgoing participant, from the last settings event.
     private SIMPayload? SimOf(ConversationInfo conversation) =>
         _sims.FirstOrDefault(s => s.SIMParticipant?.ID == conversation.DefaultOutgoingId)?.SIMData?.SIMPayload;
 
@@ -934,14 +923,14 @@ public sealed partial class ChatStore : IDisposable
 
         // The saved row turns read only when its newest message is the read one or mine. Mine can be a reply from a
         // toast. The check runs with the write, so a message that came in meanwhile keeps the row unread on disk.
-        SaveIfCurrent(conversationId, generation, database => database.UpdateConversation(conversationId, c =>
+        SaveIfCurrent(conversationId, generation, database => database.UpdateConversation(conversationId, saved =>
         {
-            if (!c.Unread || (c.LatestMessageID != messageId && c.LatestMessage?.FromMe != 1))
+            if (!saved.Unread || (saved.LatestMessageID != messageId && saved.LatestMessage?.FromMe != 1))
             {
                 return false;
             }
 
-            c.Unread = false;
+            saved.Unread = false;
             return true;
         }));
     }
@@ -1013,23 +1002,25 @@ public sealed partial class ChatStore : IDisposable
         else
         {
             ConversationMuteStatus mute = updated.IsMuted ? ConversationMuteStatus.Mute : ConversationMuteStatus.Unmute;
-            SaveIfCurrent(conversationId, generation, database => database.UpdateConversation(conversationId, c =>
+            SaveIfCurrent(conversationId, generation, database => database.UpdateConversation(conversationId, saved =>
             {
-                bool same = newStatus is { } target ? c.Status == target : c.Muted == mute;
-                if (same)
+                if (newStatus is { } target)
+                {
+                    if (saved.Status == target)
+                    {
+                        return false;
+                    }
+
+                    saved.Status = target;
+                    return true;
+                }
+
+                if (saved.Muted == mute)
                 {
                     return false;
                 }
 
-                if (newStatus is { } newOne)
-                {
-                    c.Status = newOne;
-                }
-                else
-                {
-                    c.Muted = mute;
-                }
-
+                saved.Muted = mute;
                 return true;
             }));
         }
@@ -1132,6 +1123,7 @@ public sealed partial class ChatStore : IDisposable
             _unreadTexts.Clear();
             _drafts.Clear();
             _draftFiles.Clear();
+            _liveChangedAt.Clear();
             _me = null;
         }
 
@@ -1139,10 +1131,10 @@ public sealed partial class ChatStore : IDisposable
         _sims = [];
         SetBatteryLow(false);
 
-        lock (_ringLock)
+        lock (_notifiedLock)
         {
-            _ring.Clear();
-            _ringSet.Clear();
+            _notifiedOrder.Clear();
+            _notifiedIds.Clear();
         }
 
         lock (_pagesLock)

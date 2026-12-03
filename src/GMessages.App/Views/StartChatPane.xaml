@@ -28,8 +28,8 @@
             <TextBox
                 x:Name="QueryBox"
                 AutomationProperties.AutomationId="StartChat.Query"
+                AutomationProperties.Name="{x:Bind local:StartChatPane.QueryText}"
                 Text="{x:Bind StartChat.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, FallbackValue=''}" />
-            <!-- Go shows "Start chat" with an arrow after it. -->
             <Button
                 Grid.Column="1"
                 Height="32"
@@ -175,7 +175,6 @@
             </ListView.ItemTemplate>
         </ListView>
 
-        <!-- This ring shows while the contacts load and while Go looks up the conversation. -->
         <muxc:ProgressRing
             Grid.Row="3"
             HorizontalAlignment="Center"

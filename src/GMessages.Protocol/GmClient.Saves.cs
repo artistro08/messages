@@ -31,7 +31,8 @@ public sealed partial class GmClient
             TimeSpan wait      = _lastSaveStart + SaveDebounce - now;
             if (wait > TimeSpan.Zero)
             {
-                _saveTimer = _time.CreateTimer(_ => SaveFromTimer(), null, wait, Timeout.InfiniteTimeSpan);
+                int generation = ++_saveTimerGeneration;
+                _saveTimer     = _time.CreateTimer(_ => SaveFromTimer(generation), null, wait, Timeout.InfiniteTimeSpan);
                 return;
             }
 
@@ -41,11 +42,17 @@ public sealed partial class GmClient
         WriteSession();
     }
 
-    private void SaveFromTimer()
+    // A callback that already runs when another path replaces its timer must not stop the new timer or save early.
+    private void SaveFromTimer(int generation)
     {
         lock (_saveLock)
         {
-            _saveTimer?.Dispose();
+            if (_saveTimer is null || generation != _saveTimerGeneration)
+            {
+                return;
+            }
+
+            _saveTimer.Dispose();
             _saveTimer = null;
             if (_savesStopped || _savesSuspended)
             {

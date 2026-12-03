@@ -37,13 +37,15 @@ public sealed partial class MessageDatabase
     // Version 2 added drafts. Open adds this table to a version 1 file in place.
     private const string DraftsTable = "CREATE TABLE drafts (conversation_id TEXT PRIMARY KEY, body BLOB NOT NULL);";
 
+    private const string SetSchemaVersion = "PRAGMA user_version = 2;";
+
     private const string Schema = """
         CREATE TABLE conversations (id TEXT PRIMARY KEY, last_time INTEGER NOT NULL, body BLOB NOT NULL);
         CREATE TABLE messages (conversation_id TEXT NOT NULL, id TEXT NOT NULL, time INTEGER NOT NULL, body BLOB NOT NULL,
                                PRIMARY KEY (conversation_id, id));
         CREATE INDEX messages_by_time ON messages (conversation_id, time);
         CREATE TABLE encryption (conversation_id TEXT PRIMARY KEY, encrypted INTEGER NOT NULL, at INTEGER NOT NULL);
-        """ + DraftsTable + "PRAGMA user_version = 2;";
+        """ + DraftsTable + SetSchemaVersion;
 
     private readonly string _path;
     private readonly string _connectionString;
@@ -77,10 +79,6 @@ public sealed partial class MessageDatabase
         _log              = log;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, DefaultTimeout = busyTimeoutSeconds }.ToString();
     }
-
-    // =========================================================================
-    // CONVERSATIONS
-    // =========================================================================
 
     /// <summary>
     /// Loads all saved conversations, most recent first.
@@ -192,10 +190,6 @@ public sealed partial class MessageDatabase
         }, false);
     }
 
-    // =========================================================================
-    // MESSAGES
-    // =========================================================================
-
     /// <summary>
     /// Deletes 1 saved message after its delete on the phone.
     /// </summary>
@@ -283,11 +277,10 @@ public sealed partial class MessageDatabase
             using (SqliteCommand insert = connection.CreateCommand())
             {
                 insert.CommandText = "INSERT OR REPLACE INTO messages (conversation_id, id, time, body) VALUES ($c, $id, $time, $body)";
-                SqliteParameter c    = insert.Parameters.Add("$c", SqliteType.Text);
+                insert.Parameters.AddWithValue("$c", conversationId);
                 SqliteParameter id   = insert.Parameters.Add("$id", SqliteType.Text);
                 SqliteParameter time = insert.Parameters.Add("$time", SqliteType.Integer);
                 SqliteParameter body = insert.Parameters.Add("$body", SqliteType.Blob);
-                c.Value              = conversationId;
                 foreach (Message message in messages)
                 {
                     id.Value   = message.MessageID;
@@ -312,10 +305,6 @@ public sealed partial class MessageDatabase
             return true;
         }, false);
     }
-
-    // =========================================================================
-    // ENCRYPTION STATE
-    // =========================================================================
 
     /// <summary>
     /// Loads whether each conversation is end-to-end encrypted, and when the phone reported it.
@@ -363,10 +352,6 @@ public sealed partial class MessageDatabase
         }, false);
     }
 
-    // =========================================================================
-    // DRAFTS
-    // =========================================================================
-
     /// <summary>
     /// Loads the unsent draft of each conversation.
     /// </summary>
@@ -412,10 +397,6 @@ public sealed partial class MessageDatabase
         }, false);
     }
 
-    // =========================================================================
-    // FILE
-    // =========================================================================
-
     /// <summary>
     /// Deletes the database file and its <c>-journal</c>, <c>-wal</c> and <c>-shm</c> files. The next call starts a
     /// new file. When a file does not delete, this method logs the error type and leaves the file.
@@ -457,7 +438,7 @@ public sealed partial class MessageDatabase
             if (version == 1)
             {
                 using SqliteCommand upgrade = connection.CreateCommand();
-                upgrade.CommandText = DraftsTable + "PRAGMA user_version = 2;";
+                upgrade.CommandText = DraftsTable + SetSchemaVersion;
                 upgrade.ExecuteNonQuery();
                 version = SchemaVersion;
             }

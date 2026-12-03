@@ -40,7 +40,7 @@ internal sealed partial class TaskbarBadge
 
     private readonly DispatcherQueue _dispatcher;
     private readonly ILogger _logger;
-    private readonly UISettings _ui = new();
+    private readonly UISettings _uiSettings = new();
 
     private ITaskbarList3? _taskbar;
     private nint _hwnd;
@@ -55,9 +55,9 @@ internal sealed partial class TaskbarBadge
     /// <param name="logger">The app log.</param>
     public TaskbarBadge(DispatcherQueue dispatcher, ILogger logger)
     {
-        _dispatcher             = dispatcher;
-        _logger                 = logger;
-        _ui.ColorValuesChanged += (_, _) => _ = _dispatcher.TryEnqueue(Apply);
+        _dispatcher                     = dispatcher;
+        _logger                         = logger;
+        _uiSettings.ColorValuesChanged += (_, _) => _ = _dispatcher.TryEnqueue(Apply);
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ internal sealed partial class TaskbarBadge
         try
         {
             _taskbar ??= CreateTaskbarList();
-            icon       = _count > 0 ? DrawIcon(_count, _ui.GetColorValue(UIColorType.Accent)) : 0;
+            icon       = _count > 0 ? DrawIcon(_count, _uiSettings.GetColorValue(UIColorType.Accent)) : 0;
             _taskbar.SetOverlayIcon(_hwnd, icon, _count > 0 ? $"{_count} unread" : null);
             _lastError = 0;
             if (_count != _loggedCount)
@@ -132,15 +132,15 @@ internal sealed partial class TaskbarBadge
     // GDI draws the number in white on black with grayscale smoothing. The gray level of each pixel is then the alpha of
     // the text over the circle. GDI text has no alpha of its own. The size is the small icon size at the DPI of the
     // taskbar, because the taskbar shows the overlay.
-    private static unsafe nint DrawIcon(int count, Windows.UI.Color back)
+    private static unsafe nint DrawIcon(int count, Windows.UI.Color background)
     {
-        nint   tray = FindWindowW("Shell_TrayWnd", null);
-        int    size = GetSystemMetricsForDpi(NativeMethods.SM_CXSMICON, tray != 0 ? GetDpiForWindow(tray) : NativeMethods.GetDpiForSystem());
-        string text = count > 99 ? "99+" : count.ToString(System.Globalization.CultureInfo.CurrentCulture);
-        double font = text.Length switch { 1 => 0.8, 2 => 0.66, _ => 0.5 };
+        nint   trayWindow = FindWindowW("Shell_TrayWnd", null);
+        int    size       = GetSystemMetricsForDpi(NativeMethods.SM_CXSMICON, trayWindow != 0 ? GetDpiForWindow(trayWindow) : NativeMethods.GetDpiForSystem());
+        string text       = count > 99 ? "99+" : count.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        double fontScale  = text.Length switch { 1 => 0.8, 2 => 0.66, _ => 0.5 };
 
-        bool darkText = (0.299 * back.R) + (0.587 * back.G) + (0.114 * back.B) > 150;
-        byte fore     = darkText ? (byte)0 : (byte)255;
+        bool darkText  = (0.299 * background.R) + (0.587 * background.G) + (0.114 * background.B) > 150;
+        byte textLevel = darkText ? (byte)0 : (byte)255;
 
         var header = new BITMAPINFOHEADER
         {
@@ -155,7 +155,7 @@ internal sealed partial class TaskbarBadge
         nint dc    = CreateCompatibleDC(0);
         nint color = CreateDIBSection(dc, &header, 0, out nint bits, 0, 0);
         nint mask  = CreateBitmap(size, size, 1, 1, new byte[(size + 15) / 16 * 2 * size]);
-        nint hfont = CreateFontW(-(int)Math.Round(size * font), 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, ANTIALIASED_QUALITY, 0, "Segoe UI");
+        nint hfont = CreateFontW(-(int)Math.Round(size * fontScale), 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, ANTIALIASED_QUALITY, 0, "Segoe UI");
         try
         {
             if (dc == 0 || color == 0 || bits == 0 || mask == 0 || hfont == 0)
@@ -186,9 +186,9 @@ internal sealed partial class TaskbarBadge
                     double dy    = y + 0.5 - radius;
                     double cover = Math.Clamp(radius - Math.Sqrt((dx * dx) + (dy * dy)) + 0.5, 0, 1);
                     double ink   = (pixels[(y * size) + x] & 0xFF) / 255.0;
-                    byte   b     = Blend(back.B, fore, ink, cover);
-                    byte   g     = Blend(back.G, fore, ink, cover);
-                    byte   r     = Blend(back.R, fore, ink, cover);
+                    byte   b     = Blend(background.B, textLevel, ink, cover);
+                    byte   g     = Blend(background.G, textLevel, ink, cover);
+                    byte   r     = Blend(background.R, textLevel, ink, cover);
                     byte   a     = (byte)Math.Round(cover * 255);
                     pixels[(y * size) + x] = (uint)(b | (g << 8) | (r << 16) | (a << 24));
                 }
@@ -208,8 +208,8 @@ internal sealed partial class TaskbarBadge
     }
 
     // Mixes the text over the circle, then premultiplies by the circle alpha, as a 32-bit icon requires.
-    private static byte Blend(byte back, byte fore, double ink, double cover) =>
-        (byte)Math.Round(((back * (1 - ink)) + (fore * ink)) * cover);
+    private static byte Blend(byte background, byte textLevel, double ink, double cover) =>
+        (byte)Math.Round(((background * (1 - ink)) + (textLevel * ink)) * cover);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BITMAPINFOHEADER

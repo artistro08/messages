@@ -60,10 +60,10 @@ internal sealed class OpenStream(byte[] initial) : Stream
         _takenPending = null;
         if (_position < initial.Length)
         {
-            int n = Math.Min(buffer.Length, initial.Length - _position);
-            initial.AsMemory(_position, n).CopyTo(buffer);
-            _position += n;
-            return n;
+            int byteCount = Math.Min(buffer.Length, initial.Length - _position);
+            initial.AsMemory(_position, byteCount).CopyTo(buffer);
+            _position += byteCount;
+            return byteCount;
         }
 
         while (true)

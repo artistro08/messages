@@ -189,7 +189,7 @@ internal sealed partial class EmojiRowFactory : Microsoft.UI.Xaml.Controls.Eleme
     /// <param name="emoji">The emoji.</param>
     /// <returns>The code points.</returns>
     public static string Key(string emoji) =>
-        string.Join("-", emoji.EnumerateRunes().Select(r => r.Value.ToString("X", System.Globalization.CultureInfo.InvariantCulture)));
+        string.Join("-", emoji.EnumerateRunes().Select(rune => rune.Value.ToString("X", System.Globalization.CultureInfo.InvariantCulture)));
 
     // Makes a new row: the name line across equal columns, then a button in each column. A button picks the emoji that
     // it shows at the time of the click.

@@ -29,10 +29,6 @@ namespace GMessages.Protocol.PbLite;
 /// <seealso href="https://github.com/mautrix/go-util/tree/main/pblite"/>
 public static class PbLiteSerializer
 {
-    // =========================================================================
-    // PUBLIC API
-    // =========================================================================
-
     /// <summary>
     /// Writes a message as PBLite JSON.
     /// </summary>
@@ -90,13 +86,8 @@ public static class PbLiteSerializer
         }
     }
 
-    // =========================================================================
-    // WRITING
-    // =========================================================================
-
     private static void WriteMessage(StringBuilder builder, IMessage message)
     {
-        // The slots go up to the highest declared field number.
         IList<FieldDescriptor> fields = message.Descriptor.Fields.InFieldNumberOrder();
         int maxFieldNumber            = fields.Count == 0 ? 0 : fields[^1].FieldNumber;
         int nextField                 = 0;
@@ -128,7 +119,7 @@ public static class PbLiteSerializer
         builder.Append(']');
     }
 
-    // The method tells whether a field gets a value or null, with the Go meaning of "set". It throws on a map field.
+    // Tell whether a field gets a value or null, with the Go meaning of "set".
     private static bool IsSet(FieldDescriptor field, IMessage message)
     {
         if (field.IsMap)
@@ -362,17 +353,9 @@ public static class PbLiteSerializer
         return result.ToString();
     }
 
-    // =========================================================================
-    // READING
-    // =========================================================================
-
     private static void ReadMessage(JsonElement array, IMessage message)
     {
-        var slots = new List<JsonElement>(array.GetArrayLength());
-        foreach (JsonElement slot in array.EnumerateArray())
-        {
-            slots.Add(slot);
-        }
+        List<JsonElement> slots = [.. array.EnumerateArray()];
 
         // A trailing object holds replacement values by field number.
         JsonElement overrides = default;
@@ -407,7 +390,7 @@ public static class PbLiteSerializer
         }
     }
 
-    // The value is never null. The index is the zero-based slot index for the error messages.
+    // The value is never null. The index is the zero-based slot index for error messages.
     private static void ReadField(IMessage message, FieldDescriptor field, JsonElement value, int index)
     {
         if (field.IsMap)
@@ -434,7 +417,7 @@ public static class PbLiteSerializer
         }
     }
 
-    // The method returns a boxed value of the exact type that the field accessor expects.
+    // Return a boxed value of the exact type that the field accessor expects.
     private static object ReadOne(JsonElement value, int index, FieldDescriptor field)
     {
         switch (field.FieldType)
@@ -467,11 +450,6 @@ public static class PbLiteSerializer
                 return ReadDouble(value, index, field);
 
             case FieldType.String:
-                if (value.ValueKind != JsonValueKind.String)
-                {
-                    throw Fail(field, index, "string", value);
-                }
-
                 return IsPbliteBinary(field)
                     ? Encoding.UTF8.GetString(ReadBase64(value, index, field))
                     : ReadText(value, index, field);
@@ -520,14 +498,10 @@ public static class PbLiteSerializer
 
     private static byte[] ReadBase64(JsonElement value, int index, FieldDescriptor field)
     {
-        if (value.ValueKind != JsonValueKind.String)
-        {
-            throw Fail(field, index, "string", value);
-        }
-
+        string text = ReadText(value, index, field);
         try
         {
-            return Convert.FromBase64String(ReadText(value, index, field));
+            return Convert.FromBase64String(text);
         }
         catch (FormatException ex)
         {
@@ -535,10 +509,8 @@ public static class PbLiteSerializer
         }
     }
 
-    // The method reads an integer from a JSON number or, when allowString is true, from a decimal string. As in Go,
-    // an enum does not accept a string. The method parses a whole number from its exact text, so int64 and uint64
-    // values above 2^53 stay exact. Other text, such as 1e3, goes through double and truncates. The Go float64 path
-    // does the same.
+    // Parse a whole number from its exact text, so int64 and uint64 values above 2^53 stay exact. Other text, such as
+    // 1e3, goes through double and truncates, as on the Go float64 path. As in Go, an enum does not accept a string.
     private static object ReadNumber<T>(JsonElement value, int index, FieldDescriptor field, NumberStyles styles, bool allowString)
         where T : IBinaryInteger<T>
     {
@@ -600,17 +572,13 @@ public static class PbLiteSerializer
         }
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     private static bool IsPbliteBinary(FieldDescriptor field)
     {
         FieldOptions? options = field.GetOptions();
         return options is not null && options.GetExtension(PbliteExtensions.PbliteBinary);
     }
 
-    // The error text "expected X at index N for field F, got K" uses the same words as Go.
+    // The error text uses the same words as Go.
     private static PbLiteException Fail(FieldDescriptor field, int index, string expected, JsonElement actual)
         => new($"expected {expected} at index {index} for field {field.FullName}, got {actual.ValueKind}");
 }

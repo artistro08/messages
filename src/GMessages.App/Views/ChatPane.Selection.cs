@@ -90,10 +90,6 @@ public sealed partial class ChatPane
         MessageList.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnTextPointerCaptureLost), handledEventsToo: true);
     }
 
-    // =========================================================================
-    // POINTER
-    // =========================================================================
-
     private void OnTextPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         PointerPoint point = e.GetCurrentPoint(MessageList);
@@ -245,10 +241,6 @@ public sealed partial class ChatPane
 
     private static bool Near(Point a, Point b) => Math.Abs(a.X - b.X) <= DragStart && Math.Abs(a.Y - b.Y) <= DragStart;
 
-    // =========================================================================
-    // TIME OF A BUBBLE
-    // =========================================================================
-
     // A tap on a bubble with no drag. The time toggles when the double-click time passes after the release with no
     // other click. The tap of a click on another bubble waits with it and does not drop it.
     private void OnBubbleTimeTapped(object? sender, EventArgs e)
@@ -302,10 +294,6 @@ public sealed partial class ChatPane
         _clickTap = null;
     }
 
-    // =========================================================================
-    // SELECTION
-    // =========================================================================
-
     // A letter drag goes from caret to caret. A word or message drag covers the whole unit under the pointer.
     private static (int Start, int End) UnitAround(string text, int caret, int letter, TextUnit unit) => unit switch
     {
@@ -341,7 +329,6 @@ public sealed partial class ChatPane
         ShowTextSelection();
     }
 
-    // Clears the selection of the pane.
     private void ClearTextSelection()
     {
         _fromBubble   = null;
@@ -351,11 +338,11 @@ public sealed partial class ChatPane
         EndTextDrag();
     }
 
-    // Finds the first and the last message of the selection in the chat. False with no selection.
     private bool TryFindSelection(out int fromIndex, out int toIndex)
     {
-        fromIndex = Chat is { } chat && _fromBubble is { } from ? chat.Messages.IndexOf(from) : -1;
-        toIndex   = Chat is { } open && _toBubble is { } to ? open.Messages.IndexOf(to) : -1;
+        var messages = Chat?.Messages;
+        fromIndex    = messages is not null && _fromBubble is { } from ? messages.IndexOf(from) : -1;
+        toIndex      = messages is not null && _toBubble is { } to ? messages.IndexOf(to) : -1;
         return fromIndex >= 0 && toIndex >= fromIndex;
     }
 
@@ -437,10 +424,6 @@ public sealed partial class ChatPane
 
         return lines.Count > 0 ? string.Join(Environment.NewLine, lines) : null;
     }
-
-    // =========================================================================
-    // ROWS
-    // =========================================================================
 
     // Finds the bubble whose text the element is, or null off the text of a bubble.
     private static MessageBubble? TextViewOf(DependencyObject? element) =>

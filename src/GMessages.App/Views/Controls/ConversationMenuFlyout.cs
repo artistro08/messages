@@ -72,17 +72,17 @@ internal static class ConversationMenuFlyout
     /// <paramref name="showDetails"/>. The other items run at once. A failure shows the banner of the view model,
     /// <see cref="MainViewModel.ActionError"/>. The method throws nothing.
     /// </remarks>
-    /// <param name="vm">Runs the action.</param>
+    /// <param name="viewModel">Runs the action.</param>
     /// <param name="root">The XAML root of the window for the dialogs.</param>
-    /// <param name="c">The conversation.</param>
+    /// <param name="conversation">The conversation.</param>
     /// <param name="item">The picked item.</param>
     /// <param name="showDetails">Opens the Details dialog, or null where there is none.</param>
     /// <returns>A task that completes after the item runs or after the user cancels.</returns>
-    public static async Task RunAsync(MainViewModel vm, XamlRoot root, ConversationInfo c, ConversationMenuItem item, Func<Task>? showDetails)
+    public static async Task RunAsync(MainViewModel viewModel, XamlRoot root, ConversationInfo conversation, ConversationMenuItem item, Func<Task>? showDetails)
     {
-        ArgumentNullException.ThrowIfNull(vm);
+        ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
         switch (item)
         {
@@ -97,7 +97,7 @@ internal static class ConversationMenuFlyout
             case ConversationMenuItem.BlockAndReport:
                 if (await AskBlockAsync(root) is { } report)
                 {
-                    await vm.RunAsync(c.Id, report ? ConversationAction.BlockAndReport : ConversationAction.Block);
+                    await viewModel.RunAsync(conversation.Id, report ? ConversationAction.BlockAndReport : ConversationAction.Block);
                 }
 
                 return;
@@ -105,13 +105,13 @@ internal static class ConversationMenuFlyout
             case ConversationMenuItem.MoveToTrash:
                 if (await AskTrashAsync(root))
                 {
-                    await vm.RunAsync(c.Id, ConversationAction.Delete);
+                    await viewModel.RunAsync(conversation.Id, ConversationAction.Delete);
                 }
 
                 return;
 
             default:
-                await vm.RunAsync(c.Id, ActionOf(item));
+                await viewModel.RunAsync(conversation.Id, ActionOf(item));
                 return;
         }
     }

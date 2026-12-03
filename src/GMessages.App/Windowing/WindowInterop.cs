@@ -18,7 +18,6 @@ internal static unsafe partial class WindowInterop
     public const uint WM_SETFOCUS         = 0x0007;
     public const uint WM_CLOSE            = 0x0010;
     public const uint WM_ERASEBKGND       = 0x0014;
-    public const uint WM_SETCURSOR        = 0x0020;
     public const uint WM_GETMINMAXINFO    = 0x0024;
     public const uint WM_WINDOWPOSCHANGED = 0x0047;
     public const uint WM_SETICON          = 0x0080;
@@ -40,8 +39,7 @@ internal static unsafe partial class WindowInterop
     public const uint WM_NCMOUSELEAVE     = 0x02A2;
     public const uint WM_DPICHANGED       = 0x02E0;
 
-    public const int  VK_ESCAPE    = 0x1B;
-    public const uint GA_ROOT      = 2;
+    public const uint GA_ROOT     = 2;
     public const uint GA_ROOTOWNER = 3;
 
     public const int HTCAPTION     = 2;
@@ -74,7 +72,6 @@ internal static unsafe partial class WindowInterop
     public const int SW_SHOWMAXIMIZED  = 3;
     public const int SW_SHOWNOACTIVATE = 4;
     public const int SW_SHOW           = 5;
-    public const int SW_RESTORE        = 9;
 
     public const uint SWP_NOSIZE       = 0x0001;
     public const uint SWP_NOMOVE       = 0x0002;

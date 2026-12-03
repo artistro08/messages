@@ -66,7 +66,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool NotificationsEnabled
     {
         get => GetBool(NotificationsEnabledKey, true);
-        set => Set(NotificationsEnabledKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(NotificationsEnabledKey, value);
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool NotifyForViewedChat
     {
         get => GetBool(NotifyForViewedChatKey, false);
-        set => Set(NotifyForViewedChatKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(NotifyForViewedChatKey, value);
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool ShowReceivedLinkPreviews
     {
         get => GetBool(ShowReceivedLinkPreviewsKey, true);
-        set => Set(ShowReceivedLinkPreviewsKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(ShowReceivedLinkPreviewsKey, value);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool ShowPinnedGrid
     {
         get => GetBool(ShowPinnedGridKey, false);
-        set => Set(ShowPinnedGridKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(ShowPinnedGridKey, value);
     }
 
     /// <summary>
@@ -106,7 +106,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool ShowPinnedCards
     {
         get => GetBool(ShowPinnedCardsKey, true);
-        set => Set(ShowPinnedCardsKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(ShowPinnedCardsKey, value);
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool ShowTrayIcon
     {
         get => GetBool(ShowTrayIconKey, true);
-        set => Set(ShowTrayIconKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(ShowTrayIconKey, value);
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool RunInBackground
     {
         get => GetBool(RunInBackgroundKey, true);
-        set => Set(RunInBackgroundKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(RunInBackgroundKey, value);
     }
 
     /// <summary>
@@ -139,7 +139,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool CopyCodes
     {
         get => GetBool(CopyCodesKey, false);
-        set => Set(CopyCodesKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(CopyCodesKey, value);
     }
 
     /// <summary>
@@ -150,7 +150,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool AutoInstallUpdates
     {
         get => GetBool(AutoInstallUpdatesKey, false);
-        set => Set(AutoInstallUpdatesKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(AutoInstallUpdatesKey, value);
     }
 
     /// <summary>
@@ -202,7 +202,7 @@ public sealed class AppSettings : INotifyPropertyChanged
                 ? (left, top, width, height)
                 : null;
         }
-        set => Set(WindowBoundsKey, value is { } b ? string.Create(CultureInfo.InvariantCulture, $"{b.Left},{b.Top},{b.Width},{b.Height}") : string.Empty);
+        set => Set(WindowBoundsKey, value is { } bounds ? string.Create(CultureInfo.InvariantCulture, $"{bounds.Left},{bounds.Top},{bounds.Width},{bounds.Height}") : string.Empty);
     }
 
     /// <summary>
@@ -212,7 +212,7 @@ public sealed class AppSettings : INotifyPropertyChanged
     public bool WindowMaximized
     {
         get => GetBool(WindowMaximizedKey, false);
-        set => Set(WindowMaximizedKey, value.ToString(CultureInfo.InvariantCulture));
+        set => Set(WindowMaximizedKey, value);
     }
 
     /// <summary>
@@ -233,6 +233,9 @@ public sealed class AppSettings : INotifyPropertyChanged
 
     private bool GetBool(string key, bool fallback) =>
         bool.TryParse(_store.GetString(key), out bool value) ? value : fallback;
+
+    private void Set(string key, bool value, [CallerMemberName] string? property = null) =>
+        Set(key, value.ToString(CultureInfo.InvariantCulture), property);
 
     private void Set(string key, string value, [CallerMemberName] string? property = null)
     {

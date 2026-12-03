@@ -63,8 +63,7 @@ public sealed partial class PairingPage : UserControl
         _log       = log;
         InitializeComponent();
 
-        // The grace wait for the session cookie.
-        _sessionCookieTimer             = XamlHost.Dispatcher.CreateTimer();
+        _sessionCookieTimer            = XamlHost.Dispatcher.CreateTimer();
         _sessionCookieTimer.Interval    = SignIn.SessionCookieWait;
         _sessionCookieTimer.IsRepeating = false;
         _sessionCookieTimer.Tick       += (_, _) => _ = CheckCookiesAsync(force: true);
@@ -174,8 +173,8 @@ public sealed partial class PairingPage : UserControl
 
         bool blank = uri.Scheme == "about" && string.Equals(e.Uri, "about:blank", StringComparison.OrdinalIgnoreCase);
         bool https = uri.Scheme == Uri.UriSchemeHttps;
-        bool fake  = TestHooks.Endpoints is not null && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
-        if (!blank && !https && !fake)
+        bool fakeServer = TestHooks.Endpoints is not null && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
+        if (!blank && !https && !fakeServer)
         {
             e.Cancel = true;
             AppLog.SignInNavigationBlocked(_log, uri.Scheme);
@@ -206,15 +205,10 @@ public sealed partial class PairingPage : UserControl
             {
                 foreach (CoreWebView2Cookie cookie in await web.CoreWebView2.CookieManager.GetCookiesAsync(origin))
                 {
-                    if (SignIn.WantedNames.Contains(cookie.Name))
+                    // The log gets only the name and the expiry. A session cookie has no expiry.
+                    if (SignIn.WantedNames.Contains(cookie.Name) && jar.TryAdd(cookie.Name, cookie.Value))
                     {
-                        if (jar.TryAdd(cookie.Name, cookie.Value))
-                        {
-                            // The log gets only the name and the expiry. A session cookie has no expiry.
-                            expiries[cookie.Name] = cookie.IsSession
-                                ? "session"
-                                : ExpiryText(cookie.Expires);
-                        }
+                        expiries[cookie.Name] = cookie.IsSession ? "session" : ExpiryText(cookie.Expires);
                     }
                 }
             }

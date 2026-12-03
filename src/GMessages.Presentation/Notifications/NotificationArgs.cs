@@ -24,11 +24,11 @@ public sealed record NotificationArgs(string Action, string ConversationId, stri
 
         foreach (string part in arguments.Split('&'))
         {
-            int eq = part.IndexOf('=', StringComparison.Ordinal);
+            int separator = part.IndexOf('=', StringComparison.Ordinal);
 
-            if (eq > 0)
+            if (separator > 0)
             {
-                pairs[part[..eq]] = Uri.UnescapeDataString(part[(eq + 1)..]);
+                pairs[part[..separator]] = Uri.UnescapeDataString(part[(separator + 1)..]);
             }
         }
 

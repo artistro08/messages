@@ -73,6 +73,7 @@ public sealed partial class GmClient : IMessagingClient, IAsyncDisposable
     private readonly Lock _saveLock  = new();
     private readonly Lock _writeLock = new();
     private ITimer? _saveTimer;
+    private int _saveTimerGeneration;
     private DateTimeOffset _lastSaveStart = DateTimeOffset.MinValue;
     private bool _savesStopped;
     private bool _savesSuspended;
@@ -140,10 +141,9 @@ public sealed partial class GmClient : IMessagingClient, IAsyncDisposable
     /// Creates a client for an account.
     /// </summary>
     /// <remarks>
-    /// Without a <paramref name="handler"/>, the client creates a <see cref="SocketsHttpHandler"/> with cookies off,
-    /// because the <see cref="CookieJar"/> of the account owns them. The handler decompresses gzip, deflate and Brotli,
-    /// because Go's transport asks for compression by itself. 2 HTTP clients share the handler. The second client has
-    /// a 30 minute timeout for the long poll. The client uses a given handler as it is and does not dispose it.
+    /// The default handler has cookies off, because the <see cref="CookieJar"/> of the account owns them. It
+    /// decompresses gzip, deflate and Brotli, because Go's transport asks for compression by itself. The client does
+    /// not dispose a given handler.
     /// </remarks>
     /// <param name="auth">The account. For pairing, use a new <see cref="AuthData.CreateNew"/> with cookies set.</param>
     /// <param name="store">The store that saves the session.</param>
@@ -174,10 +174,6 @@ public sealed partial class GmClient : IMessagingClient, IAsyncDisposable
 
         return new GmClient(auth, store, endpoints, time, logs, socketHandler, ownsHandler: true);
     }
-
-    // =========================================================================
-    // CONNECTION
-    // =========================================================================
 
     /// <summary>
     /// Refreshes the token if needed and starts listening for events.
@@ -263,10 +259,6 @@ public sealed partial class GmClient : IMessagingClient, IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // DISPOSAL
-    // =========================================================================
-
     /// <summary>
     /// Cancels a running pairing, disconnects, writes a pending session save and releases the HTTP clients.
     /// </summary>
@@ -345,10 +337,6 @@ public sealed partial class GmClient : IMessagingClient, IAsyncDisposable
             throw new InvalidOperationException("Not logged in.");
         }
     }
-
-    // =========================================================================
-    // EVENTS AND LOGGING
-    // =========================================================================
 
     private void Raise(object evt) => ProtocolLog.Raise(_log, EventRaised, evt);
 

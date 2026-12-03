@@ -52,10 +52,9 @@ public static class PairingEmojis
         return list[(int)(authNumber % (uint)list.Count)];
     }
 
-    // Port of init(). It removes duplicates and keeps the first one, adds the new emojis, then removes the dropped ones.
     private static string[] BuildV1()
     {
         var removed = new HashSet<string>(RemovedV1, StringComparer.Ordinal);
-        return [.. V0List.Distinct(StringComparer.Ordinal).Concat(AddedV1).Where(e => !removed.Contains(e))];
+        return [.. V0List.Distinct(StringComparer.Ordinal).Concat(AddedV1).Where(emoji => !removed.Contains(emoji))];
     }
 }

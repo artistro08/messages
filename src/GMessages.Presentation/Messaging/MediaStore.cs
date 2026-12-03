@@ -46,13 +46,15 @@ public sealed partial class MediaStore : IDisposable
     // ponytail: a deadline for the whole download, not a stall check. Reset a timer per chunk if slow links need more.
     public static readonly TimeSpan DefaultDownloadTimeout = TimeSpan.FromMinutes(15);
 
-    // Google answers with no bytes until the upload of the sender is complete. The store asks again after this time.
+    // Google sends no bytes until the sender completes the upload. The store asks again after this time.
     private static readonly TimeSpan NotReadyRetry = TimeSpan.FromSeconds(3);
 
     /// <summary>The longest file name that the store writes to the temp folder, with the extension.</summary>
     public const int MaxNameLength = 100;
 
     private const string FallbackName = "attachment";
+    private const string FilesFolder  = "Files";
+    private const string FramesFolder = "Frames";
 
     // Windows refuses these device names as a file name, with or without an extension.
     private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
@@ -73,35 +75,28 @@ public sealed partial class MediaStore : IDisposable
         ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt",
     };
 
-    private readonly Func<IMessagingClient?> _client;
+    private readonly Func<IMessagingClient?> _getClient;
     private readonly string _tempFolder;
     private readonly ILogger _log;
     private readonly Lock _lock = new();
 
-    // The memory cache by media ID. The dictionary order is least recently used first.
+    // The dictionary order is least recently used first.
     private readonly OrderedDictionary<string, byte[]> _cache = [];
     private long _cachedBytes;
 
-    private readonly Dictionary<string, Task<byte[]>> _inFlight = [];
-
-    // The files that a download or a write makes, by their path. See GetFileAsync.
-    private const string FilesFolder = "Files";
-    private readonly Dictionary<string, Task<string>> _filesInFlight = [];
-
-    private readonly Dictionary<string, Task<byte[]>> _framesInFlight = [];
+    private readonly Dictionary<string, Task<byte[]>> _downloadsInFlight = [];
+    private readonly Dictionary<string, Task<string>> _filesInFlight     = [];
+    private readonly Dictionary<string, Task<byte[]>> _framesInFlight    = [];
 
     // Each frame needs its whole video, so the store makes 1 frame at a time. Thus the videos of a chat download in
     // sequence.
     // ponytail: 1 at a time across all chats. Add a queue that drops scrolled-away videos if long chats feel slow.
-    private readonly SemaphoreSlim _frameTurn = new(1, 1);
+    private readonly SemaphoreSlim _frameGate = new(1, 1);
 
-    // The IDs of the messages whose full-size image the store asked for.
     private readonly HashSet<string> _fullSizeAsked = [];
-
-    // When this device first saw each message that waits for its file. See FirstSeen.
     private readonly Dictionary<string, DateTimeOffset> _firstSeen = [];
 
-    // Clear increments the generation. The store does not cache a download that started before the clear.
+    // Clear increments the generation. The store does not keep the result of work that started before the clear.
     private int _generation;
 
     // Clear cancels and replaces this source. The cancel stops every download that started before the clear.
@@ -112,13 +107,14 @@ public sealed partial class MediaStore : IDisposable
     /// </summary>
     /// <param name="client">Gets the current phone client, or null when the phone is not connected.</param>
     /// <param name="tempFolder">The private folder for the files that other apps open.</param>
+    /// <param name="log">The logger.</param>
     public MediaStore(Func<IMessagingClient?> client, string tempFolder, ILogger log)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentException.ThrowIfNullOrEmpty(tempFolder);
         ArgumentNullException.ThrowIfNull(log);
 
-        _client     = client;
+        _getClient  = client;
         _tempFolder = tempFolder;
         _log        = log;
     }
@@ -134,10 +130,6 @@ public sealed partial class MediaStore : IDisposable
     /// <see cref="DefaultDownloadTimeout"/>. The UI test hooks make it shorter.
     /// </summary>
     public Func<TimeSpan> DownloadTimeout { get; set; } = static () => DefaultDownloadTimeout;
-
-    // =========================================================================
-    // MEDIA
-    // =========================================================================
 
     /// <summary>
     /// Gets the decrypted bytes of a part, from memory or from a download.
@@ -162,7 +154,7 @@ public sealed partial class MediaStore : IDisposable
             throw new MediaPendingException();
         }
 
-        (string id, byte[] key) = Source(part, thumbnail);
+        (string id, byte[] key) = PickSource(part, thumbnail);
         if (id.Length == 0)
         {
             // The preview picture of a photo or video is not its file. The phone sends the media ID later.
@@ -176,20 +168,21 @@ public sealed partial class MediaStore : IDisposable
 
         lock (_lock)
         {
+            // Remove and add again moves the item to the most recently used end.
             if (_cache.Remove(id, out byte[]? cached))
             {
                 _cache.Add(id, cached);
                 return Task.FromResult(cached);
             }
 
-            if (!_inFlight.TryGetValue(id, out Task<byte[]>? download))
+            if (!_downloadsInFlight.TryGetValue(id, out Task<byte[]>? download))
             {
-                // The download runs on another thread. Thus it cannot leave _inFlight before this method adds it.
-                IMessagingClient client = _client() ?? throw new MessagingUnavailableException();
-                int generation          = _generation;
-                CancellationToken clear = _generationCancel.Token;
-                download                = Task.Run(() => DownloadAsync(client, id, key, generation, clear), CancellationToken.None);
-                _inFlight[id]           = download;
+                // The download runs on another thread. Thus it cannot leave _downloadsInFlight before this method adds it.
+                IMessagingClient client      = _getClient() ?? throw new MessagingUnavailableException();
+                int generation               = _generation;
+                CancellationToken clearToken = _generationCancel.Token;
+                download                     = Task.Run(() => DownloadAsync(client, id, key, generation, clearToken), CancellationToken.None);
+                _downloadsInFlight[id]       = download;
             }
 
             return download.WaitAsync(ct);
@@ -250,15 +243,15 @@ public sealed partial class MediaStore : IDisposable
 
         lock (_lock)
         {
-            if (!_framesInFlight.TryGetValue(part.MediaId, out Task<byte[]>? making))
+            if (!_framesInFlight.TryGetValue(part.MediaId, out Task<byte[]>? frameTask))
             {
                 // The work runs on another thread. Thus it cannot leave _framesInFlight before this method adds it.
                 int generation                = _generation;
-                making                        = Task.Run(() => MakeFrameAsync(part, extract, generation), CancellationToken.None);
-                _framesInFlight[part.MediaId] = making;
+                frameTask                     = Task.Run(() => MakeFrameAsync(part, extract, generation), CancellationToken.None);
+                _framesInFlight[part.MediaId] = frameTask;
             }
 
-            return making.WaitAsync(ct);
+            return frameTask.WaitAsync(ct);
         }
     }
 
@@ -292,9 +285,9 @@ public sealed partial class MediaStore : IDisposable
             throw new MediaPendingException();
         }
 
-        (string id, byte[] key) = Source(part, thumbnail: false);
-        byte[] name             = id.Length > 0 ? Encoding.UTF8.GetBytes(id) : part.InlineData;
-        string path             = Path.Combine(_tempFolder, FilesFolder, Convert.ToHexString(SHA256.HashData(name))[..32] + ExtensionOf(part.Mime));
+        (string id, byte[] key) = PickSource(part, thumbnail: false);
+        byte[] hashInput        = id.Length > 0 ? Encoding.UTF8.GetBytes(id) : part.InlineData;
+        string path             = Path.Combine(_tempFolder, FilesFolder, HashName(hashInput) + ExtensionOf(part.Mime));
         if (File.Exists(path))
         {
             return Task.FromResult(path);
@@ -302,19 +295,19 @@ public sealed partial class MediaStore : IDisposable
 
         lock (_lock)
         {
-            if (!_filesInFlight.TryGetValue(path, out Task<string>? writing))
+            if (!_filesInFlight.TryGetValue(path, out Task<string>? fileTask))
             {
                 // Bytes already in hand need no client. The work runs on another thread, so it cannot leave
                 // _filesInFlight before this method adds it.
-                byte[]? known           = id.Length == 0 ? part.InlineData : _cache.GetValueOrDefault(id);
-                IMessagingClient? client = known is null ? _client() ?? throw new MessagingUnavailableException() : null;
-                int generation          = _generation;
-                CancellationToken clear = _generationCancel.Token;
-                writing                 = Task.Run(() => WriteFileAsync(client, id, key, known, path, generation, clear), CancellationToken.None);
-                _filesInFlight[path]    = writing;
+                byte[]? knownBytes           = id.Length == 0 ? part.InlineData : _cache.GetValueOrDefault(id);
+                IMessagingClient? client     = knownBytes is null ? _getClient() ?? throw new MessagingUnavailableException() : null;
+                int generation               = _generation;
+                CancellationToken clearToken = _generationCancel.Token;
+                fileTask                     = Task.Run(() => WriteFileAsync(client, id, key, knownBytes, path, generation, clearToken), CancellationToken.None);
+                _filesInFlight[path]         = fileTask;
             }
 
-            return writing.WaitAsync(ct);
+            return fileTask.WaitAsync(ct);
         }
     }
 
@@ -338,7 +331,7 @@ public sealed partial class MediaStore : IDisposable
 
         lock (_lock)
         {
-            Keep(mediaId, bytes);
+            AddToCache(mediaId, bytes);
         }
     }
 
@@ -393,10 +386,8 @@ public sealed partial class MediaStore : IDisposable
     /// no other file in the folder has.
     /// </summary>
     /// <remarks>
-    /// The name is the name of the sender, made safe by <see cref="SanitizeName"/>. When that name is taken, the store
-    /// tries <c>name (1).ext</c>, then <c>name (2).ext</c> and so on. Windows names a second copy the same way. The
-    /// store creates the file with <see cref="FileMode.CreateNew"/>, so it never replaces a file that appears in the
-    /// meantime. The file gets the mark of the web from <see cref="MarkFromInternet"/>.
+    /// When the name is taken, the store tries <c>name (1).ext</c>, then <c>name (2).ext</c>, as Windows names a
+    /// second copy. The store never replaces a file. A failed or canceled copy leaves no file.
     /// </remarks>
     /// <param name="part">The media part.</param>
     /// <param name="folder">The full path of the folder, which must exist.</param>
@@ -417,33 +408,37 @@ public sealed partial class MediaStore : IDisposable
         string stem      = Path.GetFileNameWithoutExtension(name);
         string extension = Path.GetExtension(name);
 
-        // CreateNew throws IOException on a taken name, and the loop tries the next number.
         for (int copy = 0; ; copy++)
         {
             string path = Path.Combine(folder, copy == 0 ? name : FormattableString.Invariant($"{stem} ({copy}){extension}"));
-            if (File.Exists(path))
-            {
-                continue;
-            }
 
-            FileStream stream;
+            // CreateNew fails on a taken name, so the store never replaces a file.
+            FileStream output;
             try
             {
-                stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             }
             catch (IOException) when (File.Exists(path))
             {
-                // Another file took the name between the check and the create.
                 continue;
             }
 
-            await using (stream.ConfigureAwait(false))
+            try
             {
-                var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                await using (input.ConfigureAwait(false))
+                await using (output.ConfigureAwait(false))
                 {
-                    await input.CopyToAsync(stream, ct).ConfigureAwait(false);
+                    var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    await using (input.ConfigureAwait(false))
+                    {
+                        await input.CopyToAsync(output, ct).ConfigureAwait(false);
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Do not leave a part file in the folder of the person.
+                TryDelete(path);
+                throw;
             }
 
             MarkFromInternet(path);
@@ -483,17 +478,17 @@ public sealed partial class MediaStore : IDisposable
     /// The method asks nothing for a message that has its full file, has neither a thumbnail nor a preview, or was
     /// asked for before. The store forgets a failed request, so the person can try again.
     /// </remarks>
-    /// <param name="m">The message.</param>
+    /// <param name="message">The message.</param>
     /// <param name="again">True to ask again when the photo never came and the person retries.</param>
     /// <returns>A task that completes when the phone accepts the request, or at once when nothing is asked.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="m"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
     /// <exception cref="MessagingUnavailableException">The phone is not connected.</exception>
-    public async Task RequestFullSizeAsync(ChatMessage m, bool again = false)
+    public async Task RequestFullSizeAsync(ChatMessage message, bool again = false)
     {
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(message);
 
         // The request is for an image, so a video waits for its file instead.
-        if (m.Media is not { NeedsFullSize: true } media || m.Id.Length == 0)
+        if (message.Media is not { NeedsFullSize: true } media || message.Id.Length == 0)
         {
             return;
         }
@@ -501,13 +496,13 @@ public sealed partial class MediaStore : IDisposable
         IMessagingClient client;
         lock (_lock)
         {
-            client = _client() ?? throw new MessagingUnavailableException();
+            client = _getClient() ?? throw new MessagingUnavailableException();
             if (again)
             {
-                _fullSizeAsked.Remove(m.Id);
+                _fullSizeAsked.Remove(message.Id);
             }
 
-            if (!_fullSizeAsked.Add(m.Id))
+            if (!_fullSizeAsked.Add(message.Id))
             {
                 return;
             }
@@ -515,16 +510,17 @@ public sealed partial class MediaStore : IDisposable
 
         try
         {
-            await client.GetFullSizeImageAsync(m.Id, media.ActionMessageId, CancellationToken.None).ConfigureAwait(false);
+            await client.GetFullSizeImageAsync(message.Id, media.ActionMessageId, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // Forget the request, so the person can try again.
             lock (_lock)
             {
-                _fullSizeAsked.Remove(m.Id);
+                _fullSizeAsked.Remove(message.Id);
             }
 
-            LogFullSizeFailed(m.Id, ex.GetType().Name);
+            LogFullSizeFailed(message.Id, ex.GetType().Name);
             throw;
         }
     }
@@ -559,7 +555,7 @@ public sealed partial class MediaStore : IDisposable
             _generationCancel.Dispose();
         }
 
-        _frameTurn.Dispose();
+        _frameGate.Dispose();
     }
 
     /// <summary>
@@ -595,7 +591,7 @@ public sealed partial class MediaStore : IDisposable
             _generationCancel = new CancellationTokenSource();
             _cache.Clear();
             _cachedBytes = 0;
-            _inFlight.Clear();
+            _downloadsInFlight.Clear();
             _filesInFlight.Clear();
             _framesInFlight.Clear();
             _fullSizeAsked.Clear();
@@ -607,7 +603,7 @@ public sealed partial class MediaStore : IDisposable
             return;
         }
 
-        int left = 0;
+        int lockedCount = 0;
         try
         {
             foreach (string entry in Directory.EnumerateFileSystemEntries(_tempFolder))
@@ -625,19 +621,18 @@ public sealed partial class MediaStore : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    left++;
+                    lockedCount++;
                 }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // The folder is gone or cannot be read, so it has nothing to empty.
             LogTempUnreadable(ex.GetType().Name);
         }
 
-        if (left > 0)
+        if (lockedCount > 0)
         {
-            LogTempLeft(left);
+            LogTempLeft(lockedCount);
         }
     }
 
@@ -645,12 +640,8 @@ public sealed partial class MediaStore : IDisposable
     /// Makes the file name of a sender safe to write.
     /// </summary>
     /// <remarks>
-    /// The method changes these characters to <c>_</c>: path separators, characters that Windows refuses, control
-    /// characters, and format characters. A format character such as the right-to-left override can hide an
-    /// extension. The method also changes each <c>..</c> to <c>__</c>, and removes dots and spaces at the start and the
-    /// end. A Windows device name such as <c>CON</c>, <c>NUL</c> or <c>COM1</c> gets a <c>_</c> in front, with or
-    /// without an extension. The method cuts the name to <see cref="MaxNameLength"/> and keeps its extension. An empty
-    /// name becomes <c>attachment</c> with an extension from the mime type.
+    /// A format character such as the right-to-left override can hide an extension, so the method changes it to
+    /// <c>_</c>. An empty name becomes <c>attachment</c> with an extension from the mime type.
     /// </remarks>
     /// <param name="name">The file name of the sender.</param>
     /// <param name="mime">The mime type, for the extension of a name that has none.</param>
@@ -658,24 +649,24 @@ public sealed partial class MediaStore : IDisposable
     public static string SanitizeName(string name, string mime)
     {
         char[] invalid = Path.GetInvalidFileNameChars();
-        var built      = new StringBuilder(name ?? string.Empty);
-        for (int i = 0; i < built.Length; i++)
+        var builder    = new StringBuilder(name ?? string.Empty);
+        for (int i = 0; i < builder.Length; i++)
         {
-            if (char.IsControl(built[i]) || built[i] is '/' or '\\' || Array.IndexOf(invalid, built[i]) >= 0
-                || CharUnicodeInfo.GetUnicodeCategory(built[i]) == UnicodeCategory.Format)
+            if (char.IsControl(builder[i]) || builder[i] is '/' or '\\' || Array.IndexOf(invalid, builder[i]) >= 0
+                || CharUnicodeInfo.GetUnicodeCategory(builder[i]) == UnicodeCategory.Format)
             {
-                built[i] = '_';
+                builder[i] = '_';
             }
         }
 
-        string safe = built.ToString().Replace("..", "__", StringComparison.Ordinal).Trim(' ', '.');
+        string safe = builder.ToString().Replace("..", "__", StringComparison.Ordinal).Trim(' ', '.');
         if (safe.Length == 0)
         {
             safe = FallbackName + ExtensionOf(mime);
         }
 
-        // Phones often send a name with no extension, such as "image" or an ID. The mime type gives the extension, so
-        // the file opens and saves as its type.
+        // Phones often send a name with no extension, such as "image" or an ID. The extension from the mime type
+        // lets the file open as its type.
         else if (Path.GetExtension(safe).Length <= 1)
         {
             safe += ExtensionOf(mime);
@@ -715,12 +706,8 @@ public sealed partial class MediaStore : IDisposable
     public static bool CanOpen(string name, string mime) =>
         OpenableExtensions.Contains(Path.GetExtension(SanitizeName(name, mime)));
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
-    // The ID and key to download, or an empty ID for the inline data.
-    private static (string Id, byte[] Key) Source(MediaPart part, bool thumbnail)
+    // Gives the ID and key to download, or an empty ID for the inline data.
+    private static (string Id, byte[] Key) PickSource(MediaPart part, bool thumbnail)
     {
         if (thumbnail && part.ThumbnailId.Length > 0)
         {
@@ -740,26 +727,24 @@ public sealed partial class MediaStore : IDisposable
         return part.ThumbnailId.Length > 0 ? (part.ThumbnailId, part.ThumbnailKey) : (string.Empty, []);
     }
 
-    // Downloads 1 media ID for all callers that wait on it. The store keeps the bytes unless a clear ran in the
-    // meantime. A clear stops the download. A stalled download fails after DownloadTimeout.
-    private async Task<byte[]> DownloadAsync(IMessagingClient client, string id, byte[] key, int generation, CancellationToken clear)
+    // Downloads 1 media ID for all callers that wait on it. The store keeps the bytes only if no clear ran.
+    private async Task<byte[]> DownloadAsync(IMessagingClient client, string id, byte[] key, int generation, CancellationToken clearToken)
     {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(clear);
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(clearToken);
         try
         {
-            limit.CancelAfter(DownloadTimeout());
+            timeoutSource.CancelAfter(DownloadTimeout());
 
             byte[] bytes;
             try
             {
-                // Google answers with no bytes until the upload of the sender is complete, as for an arriving video.
-                // The store asks again after a short time until the timeout, and never keeps the empty answer.
-                while ((bytes = await client.DownloadMediaAsync(id, key, limit.Token).ConfigureAwait(false)).Length == 0)
+                // Google sends no bytes until the sender completes the upload. The store never keeps the empty answer.
+                while ((bytes = await client.DownloadMediaAsync(id, key, timeoutSource.Token).ConfigureAwait(false)).Length == 0)
                 {
-                    await Task.Delay(NotReadyRetry, limit.Token).ConfigureAwait(false);
+                    await Task.Delay(NotReadyRetry, timeoutSource.Token).ConfigureAwait(false);
                 }
             }
-            catch (OperationCanceledException) when (!clear.IsCancellationRequested)
+            catch (OperationCanceledException) when (!clearToken.IsCancellationRequested)
             {
                 throw new TimeoutException("The media download took too long.");
             }
@@ -768,13 +753,13 @@ public sealed partial class MediaStore : IDisposable
             {
                 if (generation == _generation)
                 {
-                    Keep(id, bytes);
+                    AddToCache(id, bytes);
                 }
             }
 
             return bytes;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException && !clear.IsCancellationRequested)
+        catch (Exception ex) when (ex is not OutOfMemoryException && !clearToken.IsCancellationRequested)
         {
             // A clear at sign-out stops a download on purpose. The filter keeps that stop out of the log.
             LogDownloadFailed(id, ex.GetType().Name);
@@ -786,23 +771,23 @@ public sealed partial class MediaStore : IDisposable
             {
                 if (generation == _generation)
                 {
-                    _inFlight.Remove(id);
+                    _downloadsInFlight.Remove(id);
                 }
             }
         }
     }
 
     // Writes 1 file for all callers that wait on it: known bytes, else a download that streams to the disk. The file
-    // gets its name only when it is complete, and only if no clear ran. A stalled download fails after DownloadTimeout.
-    private async Task<string> WriteFileAsync(IMessagingClient? client, string id, byte[] key, byte[]? known, string path, int generation, CancellationToken clear)
+    // gets its name only when it is complete, and only if no clear ran.
+    private async Task<string> WriteFileAsync(IMessagingClient? client, string id, byte[] key, byte[]? knownBytes, string path, int generation, CancellationToken clearToken)
     {
-        string partial  = path + ".part";
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(clear);
+        string partialPath      = path + ".part";
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(clearToken);
         try
         {
-            limit.CancelAfter(DownloadTimeout());
+            timeoutSource.CancelAfter(DownloadTimeout());
 
-            // The folder comes under the lock, so a clear never leaves an empty folder behind.
+            // Create the folder under the lock, so a clear never leaves an empty folder.
             lock (_lock)
             {
                 if (generation != _generation)
@@ -813,21 +798,21 @@ public sealed partial class MediaStore : IDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             }
 
-            if (known is not null)
+            if (knownBytes is not null)
             {
-                await File.WriteAllBytesAsync(partial, known, limit.Token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(partialPath, knownBytes, timeoutSource.Token).ConfigureAwait(false);
             }
             else
             {
                 try
                 {
-                    // Google answers with no bytes until the upload of the sender is complete. The store asks again.
-                    while (await client!.DownloadMediaToFileAsync(id, key, partial, limit.Token).ConfigureAwait(false) == 0)
+                    // Google sends no bytes until the sender completes the upload.
+                    while (await client!.DownloadMediaToFileAsync(id, key, partialPath, timeoutSource.Token).ConfigureAwait(false) == 0)
                     {
-                        await Task.Delay(NotReadyRetry, limit.Token).ConfigureAwait(false);
+                        await Task.Delay(NotReadyRetry, timeoutSource.Token).ConfigureAwait(false);
                     }
                 }
-                catch (OperationCanceledException) when (!clear.IsCancellationRequested)
+                catch (OperationCanceledException) when (!clearToken.IsCancellationRequested)
                 {
                     throw new TimeoutException("The media download took too long.");
                 }
@@ -840,24 +825,17 @@ public sealed partial class MediaStore : IDisposable
                     throw new OperationCanceledException("The media was cleared while it downloaded.");
                 }
 
-                File.Move(partial, path, overwrite: true);
+                File.Move(partialPath, path, overwrite: true);
             }
 
             return path;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            try
-            {
-                File.Delete(partial);
-            }
-            catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
-            {
-                // The next clear deletes it.
-            }
+            TryDelete(partialPath);
 
             // A clear at sign-out stops a download on purpose. The check keeps that stop out of the log.
-            if (!clear.IsCancellationRequested)
+            if (!clearToken.IsCancellationRequested)
             {
                 LogDownloadFailed(id, ex.GetType().Name);
             }
@@ -876,19 +854,17 @@ public sealed partial class MediaStore : IDisposable
         }
     }
 
-    // Makes the frame of a video that this device sent from its inline bytes, through a file. The store does not keep
-    // the frame.
     private async Task<byte[]> MakeInlineFrameAsync(MediaPart part, Func<string, string, Task<byte[]>> extract)
     {
-        string video = await GetFileAsync(part, CancellationToken.None).ConfigureAwait(false);
-        return await Task.Run(() => extract(video, part.Mime), CancellationToken.None).ConfigureAwait(false);
+        string videoPath = await GetFileAsync(part, CancellationToken.None).ConfigureAwait(false);
+        return await Task.Run(() => extract(videoPath, part.Mime), CancellationToken.None).ConfigureAwait(false);
     }
 
-    // Gets the frame of a video from its file, else makes it from the video, 1 at a time. The store keeps the frame
-    // unless a clear ran in the meantime. The write happens under the lock, so a clear never leaves a frame file.
+    // Reads the kept frame of a video, else makes it from the video, 1 at a time. The store keeps the frame only if no
+    // clear ran. The write happens under the lock, so a clear never leaves a frame file.
     private async Task<byte[]> MakeFrameAsync(MediaPart part, Func<string, string, Task<byte[]>> extract, int generation)
     {
-        string path = Path.Combine(_tempFolder, "Frames", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(part.MediaId)))[..32] + ".frame");
+        string path = Path.Combine(_tempFolder, FramesFolder, HashName(Encoding.UTF8.GetBytes(part.MediaId)) + ".frame");
         try
         {
             if (File.Exists(path))
@@ -896,11 +872,11 @@ public sealed partial class MediaStore : IDisposable
                 return await File.ReadAllBytesAsync(path).ConfigureAwait(false);
             }
 
-            await _frameTurn.WaitAsync().ConfigureAwait(false);
+            await _frameGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                string video = await GetFileAsync(part, CancellationToken.None).ConfigureAwait(false);
-                byte[] frame = await extract(video, part.Mime).ConfigureAwait(false);
+                string videoPath = await GetFileAsync(part, CancellationToken.None).ConfigureAwait(false);
+                byte[] frame     = await extract(videoPath, part.Mime).ConfigureAwait(false);
                 lock (_lock)
                 {
                     if (generation == _generation)
@@ -914,7 +890,7 @@ public sealed partial class MediaStore : IDisposable
             }
             finally
             {
-                _frameTurn.Release();
+                _frameGate.Release();
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -934,9 +910,9 @@ public sealed partial class MediaStore : IDisposable
         }
     }
 
-    // Adds to the memory cache and drops the least recently used past the cap. The cache does not keep a file over the
-    // cap. When a seed and a download both add an ID, the first bytes stay. The caller holds the lock.
-    private void Keep(string id, byte[] bytes)
+    // Drops the least recently used items past the cap. When a seed and a download both add an ID, the first bytes
+    // stay. The caller holds the lock.
+    private void AddToCache(string id, byte[] bytes)
     {
         if (bytes.LongLength > MemoryCapBytes || !_cache.TryAdd(id, bytes))
         {
@@ -951,15 +927,24 @@ public sealed partial class MediaStore : IDisposable
         }
     }
 
+    private static string HashName(byte[] input) => Convert.ToHexString(SHA256.HashData(input))[..32];
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Leave the file. In the temp folder, the next clear deletes it.
+        }
+    }
+
     /// <summary>
     /// Gives the file extension for a mime type, such as <c>.jpg</c> for <c>image/jpeg</c> or <c>.mp4</c> for
     /// <c>video/mp4</c>.
     /// </summary>
-    /// <remarks>
-    /// A short table holds the types whose subtype is not their usual extension. Examples are <c>video/quicktime</c>
-    /// as <c>.mov</c>, <c>audio/mpeg</c> as <c>.mp3</c> and <c>audio/mp4</c> as <c>.m4a</c>. Any other type uses a
-    /// subtype of 1 to 5 letters or digits, such as <c>image/png</c> as <c>.png</c>. Else the type gives no extension.
-    /// </remarks>
     /// <param name="mime">The mime type.</param>
     /// <returns>The extension with its dot, or empty when the type gives none.</returns>
     public static string ExtensionOf(string mime)
@@ -993,10 +978,6 @@ public sealed partial class MediaStore : IDisposable
             _                                               => subtype.Length is > 0 and <= 5 && subtype.All(char.IsAsciiLetterOrDigit) ? "." + subtype : string.Empty,
         };
     }
-
-    // =========================================================================
-    // LOGGING
-    // =========================================================================
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not download media {MediaId} ({ErrorType})")]
     private partial void LogDownloadFailed(string mediaId, string errorType);

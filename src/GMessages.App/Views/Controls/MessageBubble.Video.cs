@@ -162,6 +162,7 @@ public sealed partial class MessageBubble
         s_playingVideo = this;
         int load       = ++_videoLoad;
         ShowVideoNote(ChatCopy.Downloading, MediaNote.Downloading);
+        _videoDownloading = true;
         try
         {
             string file = await media.GetFileAsync(part, CancellationToken.None);
@@ -170,8 +171,10 @@ public sealed partial class MessageBubble
                 return;
             }
 
-            string id = PartIdOf("Video.Player.", Bubble?.PartKey ?? string.Empty);
-            _video         = new VideoPlayback(XamlHost.Dispatcher, file, part.Mime, start, id, Bubble?.VideoName ?? ChatCopy.Video, drawFrames: true);
+            _videoDownloading = false;
+
+            string playerId = PartIdOf("Video.Player.", Bubble?.PartKey ?? string.Empty);
+            _video          = new VideoPlayback(XamlHost.Dispatcher, file, part.Mime, start, playerId, Bubble?.VideoName ?? ChatCopy.Video, drawFrames: true);
             _video.Failed += OnVideoFailed;
 
             // The frames fit the box at the display scale and show as its rounded picture under the controls. See
@@ -224,7 +227,7 @@ public sealed partial class MessageBubble
     // frame, the video plays from the start. From the inline player, the viewer returns its position and state on
     // close. The inline player then continues from there, as the owner asked in Plan 10. On close, focus returns to the
     // frame in the way that the clicked button had it. Thus a click brings no focus ring.
-    private void OpenVideoInViewer(Control from)
+    private void OpenVideoInViewer(Control clickedButton)
     {
         // A video that waits for the phone has nothing to show in the viewer.
         if (_videoPart is not { IsPending: false, IsWaitingForFile: false } part)
@@ -232,12 +235,12 @@ public sealed partial class MessageBubble
             return;
         }
 
-        VideoPlayback? inline              = _video;
-        TimeSpan start                     = inline?.Position ?? TimeSpan.Zero;
-        bool play                          = inline?.IsPlaying ?? true;
-        FocusState how                     = from.FocusState;
-        MessageBubbleViewModel? bubble     = Bubble;
-        Action<TimeSpan, bool>? handBack   = inline is null ? null : (position, playing) =>
+        VideoPlayback? inline            = _video;
+        TimeSpan start                   = inline?.Position ?? TimeSpan.Zero;
+        bool play                        = inline?.IsPlaying ?? true;
+        FocusState focusState            = clickedButton.FocusState;
+        MessageBubbleViewModel? bubble   = Bubble;
+        Action<TimeSpan, bool>? handBack = inline is null ? null : (position, playing) =>
         {
             if (ReferenceEquals(Bubble, bubble) && ReferenceEquals(_videoPart, part) && IsLoaded)
             {
@@ -247,7 +250,7 @@ public sealed partial class MessageBubble
 
         ReleaseVideo();
         ShowVideoNote(null, MediaNote.None);
-        (Application.Current as App)?.MainWindow?.ShowVideo(part, Bubble?.Id ?? string.Empty, Bubble?.VideoName ?? ChatCopy.Video, VideoFrame, how, start, play, _videoFrameImage, handBack);
+        (Application.Current as App)?.MainWindow?.ShowVideo(part, Bubble?.Id ?? string.Empty, Bubble?.VideoName ?? ChatCopy.Video, VideoFrame, focusState, start, play, _videoFrameImage, handBack);
     }
 
     // The video stops when it scrolls out of sight. The list does not recycle a realized row off screen at once.
@@ -259,7 +262,8 @@ public sealed partial class MessageBubble
         }
     }
 
-    // Stops the inline player and releases it and its bytes. The frame and its play button show again.
+    // Stops the inline player and releases it and its bytes. The frame and its play button show again. A stop during
+    // the download also removes the Downloading note, because that download no longer plays.
     private void ReleaseVideo()
     {
         _videoLoad++;
@@ -268,8 +272,15 @@ public sealed partial class MessageBubble
             s_playingVideo = null;
         }
 
+        bool wasDownloading = _videoDownloading;
+        _videoDownloading   = false;
         if (_video is not { } video)
         {
+            if (wasDownloading && Video is not null)
+            {
+                ShowVideoNote(null, MediaNote.None);
+            }
+
             return;
         }
 

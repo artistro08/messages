@@ -39,9 +39,8 @@ public sealed record SendParams(
 /// and <c>decryptInternalMessage</c> / <c>responseType</c> in
 /// <see href="https://github.com/mautrix/gmessages/blob/ba33f4875a491f5cb47db8a6baf42a8869f5f383/pkg/libgm/event_handler.go">event_handler.go</see>.
 /// A request goes out over HTTP, but its answer comes on the long poll. Thus each request registers a waiter by its
-/// request ID before the send. All waits use the <see cref="TimeProvider"/>. The acks for received messages go in a
-/// queue. <see cref="FlushAcksAsync"/> sends them in a batch. The caller decides when. Go does it every 5 seconds.
-/// The session never logs request contents, answer contents, tokens or keys. It logs only request IDs and actions.
+/// request ID before the send. The caller decides when to call <see cref="FlushAcksAsync"/>. Go does it every 5 seconds.
+/// The session never logs request contents, answer contents, tokens or keys.
 /// </remarks>
 /// <param name="http">The HTTP client.</param>
 /// <param name="auth">The account whose keys, devices and token are used.</param>
@@ -59,7 +58,6 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
     /// <summary>The maximum number of acks kept for a retry. This is Go's <c>maxQueuedAcks</c>.</summary>
     public const int MaxQueuedAcks = 1024;
 
-    // Port of responseType.
     private static readonly FrozenDictionary<ActionType, MessageParser> ResponseTypesMap = new Dictionary<ActionType, MessageParser>
     {
         [ActionType.IsBugleDefault]           = IsBugleDefaultResponse.Parser,
@@ -111,49 +109,43 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
     internal Func<bool>? IsListening { get; set; }
 
     /// <summary>
-    /// Gets the response types by action.
+    /// Gets the response types by action. Tests compare it with the Go table.
     /// </summary>
-    /// <remarks>Tests compare it with the Go table.</remarks>
     internal static IReadOnlyDictionary<ActionType, MessageParser> ResponseTypes => ResponseTypesMap;
-
-    // =========================================================================
-    // SENDING
-    // =========================================================================
 
     /// <summary>
     /// Sends a request and waits for the answer of the phone.
     /// </summary>
     /// <remarks>
-    /// After 60 seconds, the method stops with <see cref="PhoneNotRespondingException"/>. For a user-initiated
-    /// request, <see cref="PhoneSlow"/> occurs 1 time after 5 seconds with no answer, and the wait continues. When no
-    /// long poll runs, the method fails at once and does not send.
+    /// For a user-initiated request, <see cref="PhoneSlow"/> occurs 1 time after 5 seconds with no answer, and the
+    /// wait continues. When no long poll runs, the method fails at once and does not send.
     /// </remarks>
-    /// <param name="p">What to send.</param>
+    /// <param name="sendParams">What to send.</param>
     /// <param name="ct">Cancels the wait and removes the waiter.</param>
     /// <returns>The phone's answer.</returns>
     /// <exception cref="PhoneNotRespondingException">No answer within 60 seconds.</exception>
     /// <exception cref="ConnectionClosedException">Not connected, or the connection closed while waiting.</exception>
     /// <exception cref="GmRequestException">The server refused the request.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was canceled.</exception>
-    public async Task<IncomingRpc> SendAsync(SendParams p, CancellationToken ct)
+    public async Task<IncomingRpc> SendAsync(SendParams sendParams, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(sendParams);
 
-        (string requestId, TaskCompletionSource<IncomingRpc> waiter) = await PostWithWaiterAsync(p, ct).ConfigureAwait(false);
+        (string requestId, TaskCompletionSource<IncomingRpc> waiter) = await PostWithWaiterAsync(sendParams, ct).ConfigureAwait(false);
 
-        using var hard   = new CancellationTokenSource(ResponseHardTimeout, time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, hard.Token);
-        using var slow   = new CancellationTokenSource();
-        if (p.UserInitiated)
+        using var hardTimeout   = new CancellationTokenSource(ResponseHardTimeout, time);
+        using var waitCancel    = CancellationTokenSource.CreateLinkedTokenSource(ct, hardTimeout.Token);
+        using var phoneSlowStop = new CancellationTokenSource();
+        if (sendParams.UserInitiated)
         {
-            _ = RaisePhoneSlowAsync(slow.Token);
+            _ = RaisePhoneSlowAsync(phoneSlowStop.Token);
         }
 
         try
         {
-            return await waiter.Task.WaitAsync(linked.Token).ConfigureAwait(false);
+            return await waiter.Task.WaitAsync(waitCancel.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested && hard.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && hardTimeout.IsCancellationRequested)
         {
             CancelWaiter(requestId);
             throw new PhoneNotRespondingException($"Phone did not respond to request in {ResponseHardTimeout.TotalSeconds:0} seconds.");
@@ -165,8 +157,7 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
         }
         finally
         {
-            // The slow notice timer stops when the request ends. This is Go's defer shortCircuitTimer.Stop().
-            await slow.CancelAsync().ConfigureAwait(false);
+            await phoneSlowStop.CancelAsync().ConfigureAwait(false);
         }
     }
 
@@ -177,17 +168,17 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
     /// As in Go, the inner task has no timeout. It ends with the answer, with <see cref="FailAllWaiters"/>, or when
     /// <paramref name="ct"/> is canceled. When no long poll runs, the method fails at once and does not send.
     /// </remarks>
-    /// <param name="p">What to send.</param>
+    /// <param name="sendParams">What to send.</param>
     /// <param name="ct">Cancels the send and then the wait.</param>
     /// <returns>A task that completes when the server accepts the request. Its result is the task for the answer.</returns>
     /// <exception cref="ConnectionClosedException">Not connected.</exception>
     /// <exception cref="GmRequestException">The server refused the request.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was canceled.</exception>
-    public async Task<Task<IncomingRpc>> SendNoWaitAsync(SendParams p, CancellationToken ct)
+    public async Task<Task<IncomingRpc>> SendNoWaitAsync(SendParams sendParams, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(sendParams);
 
-        (string requestId, TaskCompletionSource<IncomingRpc> waiter) = await PostWithWaiterAsync(p, ct).ConfigureAwait(false);
+        (string requestId, TaskCompletionSource<IncomingRpc> waiter) = await PostWithWaiterAsync(sendParams, ct).ConfigureAwait(false);
         return WaitCancellableAsync(requestId, waiter, ct);
     }
 
@@ -195,36 +186,31 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
     /// Sends a request and does not wait for an answer.
     /// </summary>
     /// <remarks>Use it for requests that the phone never answers, such as the first pairing step.</remarks>
-    /// <param name="p">What to send.</param>
+    /// <param name="sendParams">What to send.</param>
     /// <param name="ct">Cancels the request.</param>
     /// <returns>A task that completes when the server has accepted the request.</returns>
     /// <exception cref="GmRequestException">The server refused the request.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="ct"/> was canceled.</exception>
-    public async Task SendNoResponseAsync(SendParams p, CancellationToken ct)
+    public async Task SendNoResponseAsync(SendParams sendParams, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(sendParams);
 
-        OutgoingRPCMessage payload = Build(p, out string requestId);
-        LogSending(log, p.Action, requestId, false);
+        OutgoingRPCMessage payload = Build(sendParams, out string requestId);
+        LogSending(log, sendParams.Action, requestId, false);
         await http.PostTypedAsync<OutgoingRPCResponse>(SendUrl, payload, GmContentType.PbLite, ct).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Builds the request the phone receives.
+    /// Builds the request the phone receives. Ported from <c>buildMessage</c>.
     /// </summary>
-    /// <remarks>
-    /// Ported from <c>buildMessage</c>. The keys of the account encrypt the payload, unless
-    /// <see cref="SendParams.DontEncrypt"/> is set. The TTL is the custom TTL when set. Otherwise it is the Tachyon
-    /// TTL, unless <see cref="SendParams.OmitTtl"/> is set.
-    /// </remarks>
-    /// <param name="p">What to send.</param>
-    /// <param name="requestId">The request ID. The method makes a new one when <paramref name="p"/> has none.</param>
+    /// <param name="sendParams">What to send.</param>
+    /// <param name="requestId">The request ID. The method makes a new one when <paramref name="sendParams"/> has none.</param>
     /// <returns>The message to POST.</returns>
-    internal OutgoingRPCMessage Build(SendParams p, out string requestId)
+    internal OutgoingRPCMessage Build(SendParams sendParams, out string requestId)
     {
-        requestId = string.IsNullOrEmpty(p.RequestId) ? Guid.NewGuid().ToString() : p.RequestId;
-        MessageType messageType  = p.MessageType == MessageType.UnknownMessageType ? MessageType.BugleMessage : p.MessageType;
-        TachyonToken tachyon     = auth.Tachyon;
+        requestId               = string.IsNullOrEmpty(sendParams.RequestId) ? Guid.NewGuid().ToString() : sendParams.RequestId;
+        MessageType messageType = sendParams.MessageType == MessageType.UnknownMessageType ? MessageType.BugleMessage : sendParams.MessageType;
+        TachyonToken tachyon    = auth.Tachyon;
 
         var message = new OutgoingRPCMessage
         {
@@ -247,21 +233,21 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
             message.DestRegistrationIDs.Add(auth.DestRegId.ToString());
         }
 
-        if (p.CustomTtlMicros != 0)
+        if (sendParams.CustomTtlMicros != 0)
         {
-            message.TTL = p.CustomTtlMicros;
+            message.TTL = sendParams.CustomTtlMicros;
         }
-        else if (!p.OmitTtl)
+        else if (!sendParams.OmitTtl)
         {
             message.TTL = tachyon.TtlMicros;
         }
 
         ByteString unencrypted = ByteString.Empty;
         ByteString encrypted   = ByteString.Empty;
-        if (p.Data is not null)
+        if (sendParams.Data is not null)
         {
-            byte[] serialized = p.Data.ToByteArray();
-            if (p.DontEncrypt)
+            byte[] serialized = sendParams.Data.ToByteArray();
+            if (sendParams.DontEncrypt)
             {
                 unencrypted = ByteString.CopyFrom(serialized);
             }
@@ -274,7 +260,7 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
         message.Data.MessageData = new OutgoingRPCData
         {
             RequestID            = requestId,
-            Action               = p.Action,
+            Action               = sendParams.Action,
             UnencryptedProtoData = unencrypted,
             EncryptedProtoData   = encrypted,
             SessionID            = SessionId,
@@ -284,14 +270,9 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
     }
 
     /// <summary>
-    /// Starts a new session ID.
+    /// Starts a new session ID. Call it when a new connection starts.
     /// </summary>
-    /// <remarks>Ported from <c>ResetSessionID</c>. Call it when a new connection starts.</remarks>
     internal void ResetSessionId() => SessionId = Guid.NewGuid().ToString();
-
-    // =========================================================================
-    // RECEIVING
-    // =========================================================================
 
     /// <summary>
     /// Gives an incoming message to the request that waits for it, if there is one.
@@ -301,13 +282,13 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
     /// data and no encrypted data. These odd messages come before the real answers. Go calls this check "very hacky".
     /// The method does not ignore the 2 Google pairing actions.
     /// </remarks>
-    /// <param name="msg">The decoded incoming message.</param>
+    /// <param name="incoming">The decoded incoming message.</param>
     /// <returns>True when a waiting request took the message.</returns>
-    internal bool TryDeliverResponse(IncomingRpc msg)
+    internal bool TryDeliverResponse(IncomingRpc incoming)
     {
-        ArgumentNullException.ThrowIfNull(msg);
+        ArgumentNullException.ThrowIfNull(incoming);
 
-        if (msg.Message is not { } data)
+        if (incoming.Message is not { } data)
         {
             return false;
         }
@@ -330,14 +311,14 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
             }
         }
 
-        LogReceived(log, data.SessionID, msg.Raw.ResponseID, data.Action);
-        return waiter.TrySetResult(msg);
+        LogReceived(log, data.SessionID, incoming.Raw.ResponseID, data.Action);
+        return waiter.TrySetResult(incoming);
     }
 
     /// <summary>
     /// Fails every waiting request with <see cref="ConnectionClosedException"/>.
     /// </summary>
-    /// <remarks>Ported from <c>cancelAllResponseWaiters</c>. Call it when the client disconnects.</remarks>
+    /// <remarks>Call it when the client disconnects.</remarks>
     internal void FailAllWaiters()
     {
         TaskCompletionSource<IncomingRpc>[] pending;
@@ -383,14 +364,9 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
         }
     }
 
-    // =========================================================================
-    // ACKS
-    // =========================================================================
-
     /// <summary>
     /// Puts an ack for a received message in the queue, unless the queue already has it.
     /// </summary>
-    /// <remarks>Ported from <c>queueMessageAck</c>.</remarks>
     /// <param name="responseId">The response ID of the message to ack.</param>
     internal void QueueAck(string responseId)
     {
@@ -469,21 +445,17 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
         }
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     private Uri SendUrl => auth.HasCookies ? endpoints.SendMessageGoogle : endpoints.SendMessage;
 
-    // Port of sendAsyncMessageWithID. The waiter must exist before the send.
-    private async Task<(string RequestId, TaskCompletionSource<IncomingRpc> Waiter)> PostWithWaiterAsync(SendParams p, CancellationToken ct)
+    // The answer can come on the long poll before the POST returns. Thus register the waiter before the send.
+    private async Task<(string RequestId, TaskCompletionSource<IncomingRpc> Waiter)> PostWithWaiterAsync(SendParams sendParams, CancellationToken ct)
     {
         if (IsListening?.Invoke() == false)
         {
             throw new ConnectionClosedException("Not connected: no long poll is running to receive the answer.");
         }
 
-        OutgoingRPCMessage payload = Build(p, out string requestId);
+        OutgoingRPCMessage payload = Build(sendParams, out string requestId);
 
         var waiter = new TaskCompletionSource<IncomingRpc>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_waitersLock)
@@ -491,7 +463,7 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
             _waiters[requestId] = waiter;
         }
 
-        LogSending(log, p.Action, requestId, true);
+        LogSending(log, sendParams.Action, requestId, true);
         try
         {
             await http.PostTypedAsync<OutgoingRPCResponse>(SendUrl, payload, GmContentType.PbLite, ct).ConfigureAwait(false);
@@ -505,7 +477,7 @@ public sealed partial class RpcSession(GmHttpClient http, AuthData auth, GmEndpo
         return (requestId, waiter);
     }
 
-    // Port of cancelResponse. It cancels the waiter only when no answer took it.
+    // Cancel the waiter only when no answer took it.
     private void CancelWaiter(string requestId)
     {
         TaskCompletionSource<IncomingRpc>? waiter;

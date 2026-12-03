@@ -28,9 +28,9 @@ public class CryptoGoldenTests
         AesCtrHelper helper = GoHelper(aes);
 
         int count = 0;
-        foreach (var c in aes.GetProperty("cases").EnumerateArray())
+        foreach (var testCase in aes.GetProperty("cases").EnumerateArray())
         {
-            CollectionAssert.AreEqual(Golden.Hex(c.GetProperty("plaintextHex")), helper.Decrypt(Golden.Hex(c.GetProperty("encryptedHex"))));
+            CollectionAssert.AreEqual(Golden.Hex(testCase.GetProperty("plaintextHex")), helper.Decrypt(Golden.Hex(testCase.GetProperty("encryptedHex"))));
             count++;
         }
 
@@ -46,14 +46,14 @@ public class CryptoGoldenTests
     {
         AesCtrHelper helper = AesCtrHelper.CreateRandom();
 
-        foreach (int n in new[] { 0, 1, 15, 16, 17, 40, 1000 })
+        foreach (int length in new[] { 0, 1, 15, 16, 17, 40, 1000 })
         {
-            byte[] plain = new byte[n];
+            byte[] plain = new byte[length];
             RandomNumberGenerator.Fill(plain);
 
             byte[] encrypted = helper.Encrypt(plain);
 
-            Assert.AreEqual(n + 48, encrypted.Length);
+            Assert.AreEqual(length + 48, encrypted.Length);
             CollectionAssert.AreEqual(plain, helper.Decrypt(encrypted));
         }
     }
@@ -91,9 +91,9 @@ public class CryptoGoldenTests
     public void ByteHash_MatchesGoForEveryInput()
     {
         int count = 0;
-        foreach (var c in Golden.Load("crypto").GetProperty("byteHash").EnumerateArray())
+        foreach (var testCase in Golden.Load("crypto").GetProperty("byteHash").EnumerateArray())
         {
-            Assert.AreEqual(c.GetProperty("result").GetInt32(), JavaHash.ByteHash(Golden.Hex(c.GetProperty("inputHex"))));
+            Assert.AreEqual(testCase.GetProperty("result").GetInt32(), JavaHash.ByteHash(Golden.Hex(testCase.GetProperty("inputHex"))));
             count++;
         }
 
@@ -107,15 +107,15 @@ public class CryptoGoldenTests
     public void Hkdf_MatchesGoForEveryCase()
     {
         int count = 0;
-        foreach (var c in Golden.Load("crypto").GetProperty("hkdf").EnumerateArray())
+        foreach (var testCase in Golden.Load("crypto").GetProperty("hkdf").EnumerateArray())
         {
             byte[] actual = HKDF.DeriveKey(
                 HashAlgorithmName.SHA256,
-                ikm: Golden.Hex(c.GetProperty("keyHex")),
+                ikm: Golden.Hex(testCase.GetProperty("keyHex")),
                 outputLength: 32,
-                salt: Golden.Hex(c.GetProperty("saltHex")),
-                info: Golden.Hex(c.GetProperty("infoHex")));
-            CollectionAssert.AreEqual(Golden.Hex(c.GetProperty("resultHex")), actual);
+                salt: Golden.Hex(testCase.GetProperty("saltHex")),
+                info: Golden.Hex(testCase.GetProperty("infoHex")));
+            CollectionAssert.AreEqual(Golden.Hex(testCase.GetProperty("resultHex")), actual);
             count++;
         }
 
@@ -178,7 +178,7 @@ public class CryptoGoldenTests
     [TestMethod]
     public void FromJwk_33BytePart_Throws()
     {
-        byte[] ok = new byte[32];
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => RefreshKey.FromJwk(new byte[33], ok, ok));
+        byte[] validPart = new byte[32];
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => RefreshKey.FromJwk(new byte[33], validPart, validPart));
     }
 }

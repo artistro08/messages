@@ -23,22 +23,22 @@ public sealed record ParticipantInfo(string Id, string FullName, string FirstNam
     /// <summary>
     /// Copies the fields that the app needs from a protocol participant.
     /// </summary>
-    /// <param name="p">The protocol participant.</param>
+    /// <param name="participant">The protocol participant.</param>
     /// <returns>The slim record.</returns>
-    public static ParticipantInfo From(Participant p)
+    public static ParticipantInfo From(Participant participant)
     {
-        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(participant);
 
         return new ParticipantInfo(
-            p.ID?.ParticipantID ?? string.Empty,
-            p.FullName,
-            p.FirstName,
-            p.AvatarHexColor,
-            p.IsMe,
-            string.IsNullOrEmpty(p.FormattedNumber) ? null : p.FormattedNumber)
+            participant.ID?.ParticipantID ?? string.Empty,
+            participant.FullName,
+            participant.FirstName,
+            participant.AvatarHexColor,
+            participant.IsMe,
+            string.IsNullOrEmpty(participant.FormattedNumber) ? null : participant.FormattedNumber)
         {
-            Number    = p.ID?.Number ?? string.Empty,
-            IsVisible = p.IsVisible,
+            Number    = participant.ID?.Number ?? string.Empty,
+            IsVisible = participant.IsVisible,
         };
     }
 }

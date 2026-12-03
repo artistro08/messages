@@ -60,7 +60,6 @@ internal sealed class VideoPlayback : IDisposable
     private static readonly TimeSpan FadeTime  = TimeSpan.FromMilliseconds(250);
     private readonly DispatcherQueueTimer _hideTimer;
 
-    // The panel of the bar, after its template makes it, and whether the bar must show.
     private FrameworkElement? _panel;
     private bool _panelShown = true;
 
@@ -69,7 +68,6 @@ internal sealed class VideoPlayback : IDisposable
     private bool _focusByKeys;
     private bool _keysInside;
 
-    // The last pointer position over the video, in window coordinates.
     private Point _pointerAt = new(double.NaN, double.NaN);
     private bool _disposed;
 
@@ -108,7 +106,7 @@ internal sealed class VideoPlayback : IDisposable
             IsMuted       = TestHooks.BlockLaunches,
             Source        = new MediaPlaybackItem(_source, start),
         };
-        Player.MediaFailed                          += OnMediaFailed;
+        Player.MediaFailed += OnMediaFailed;
 
         // The player seeks to the start when the video opens. The start time of the item alone left the player at the
         // beginning.
@@ -331,22 +329,18 @@ internal sealed class VideoPlayback : IDisposable
         });
     }
 
-    // =========================================================================
-    // CONTROLS HIDING
-    // =========================================================================
-
     // A pointer that arrives or moves over the video shows the controls. They hide again 1 s after the pointer rests.
     // Only a real move counts. The fade of the bar changes what is under a still pointer. Windows reports that as a
     // move, which showed the bar again at once.
     private void OnPointerActivity(object sender, PointerRoutedEventArgs e)
     {
-        Point at = e.GetCurrentPoint(null).Position;
-        if (at == _pointerAt)
+        Point position = e.GetCurrentPoint(null).Position;
+        if (position == _pointerAt)
         {
             return;
         }
 
-        _pointerAt = at;
+        _pointerAt = position;
         ShowControls(true);
         RestartHide();
     }
@@ -408,10 +402,6 @@ internal sealed class VideoPlayback : IDisposable
         }
     }
 
-    // =========================================================================
-    // FRAMES DRAWN BY THE OWNER
-    // =========================================================================
-
     // Windows raises this event off the UI thread for each frame. The UI thread draws 1 frame at a time. The code skips
     // a frame that arrives while another frame draws, and the next frame shows the current picture.
     private void OnFrameAvailable(MediaPlayer sender, object args)
@@ -445,6 +435,7 @@ internal sealed class VideoPlayback : IDisposable
             }
 
             Player.CopyFrameToVideoSurface(_frame.Direct3DSurface);
+
             // The copy ignores alpha. A video frame copied to the surface leaves alpha at 0, and premultiplied alpha
             // then shows nothing.
             SoftwareBitmap bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(_frame.Direct3DSurface, BitmapAlphaMode.Ignore);

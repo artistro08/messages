@@ -47,7 +47,6 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- This header sits above each group of cards. -->
         <Style
             x:Key="GroupHeaderStyle"
             BasedOn="{StaticResource BodyStrongTextBlockStyle}"
@@ -156,7 +155,6 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="Start with Windows" />
 
-                            <!-- This text tells why the switch went back off when Windows refused the startup. -->
                             <TextBlock
                                 AutomationProperties.AutomationId="Settings.StartupMessage"
                                 Foreground="{ThemeResource SystemFillColorCautionBrush}"
@@ -294,7 +292,6 @@
                     </Grid>
                 </Border>
 
-                <!-- The snooze length is the wait of Snooze on a notification. -->
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -345,7 +342,6 @@
 
                 <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Voice messages" />
 
-                <!-- The box offers "Windows default", then each active microphone by name. -->
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -379,7 +375,6 @@
 
                 <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Account" />
 
-                <!-- Unpair hides after the unpair and shows a busy ring while it runs. -->
                 <Border Style="{StaticResource SettingsCardStyle}" Visibility="{x:Bind ViewModel.CanUnpair, Mode=OneWay}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -419,7 +414,6 @@
                     </Grid>
                 </Border>
 
-                <!-- This card opens the logs folder in File Explorer. -->
                 <Button
                     AutomationProperties.AutomationId="Settings.OpenLogs"
                     AutomationProperties.Name="Open logs folder"
@@ -443,10 +437,8 @@
                     </Grid>
                 </Button>
 
-                <!-- Updates: new versions come from the GitHub releases of the app (Updater). -->
                 <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Updates" />
 
-                <!-- This card shows the update state, with Check for updates, or Install while an update waits. -->
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -500,7 +492,6 @@
                     </Grid>
                 </Border>
 
-                <!-- This card turns on automatic updates. -->
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -528,7 +519,6 @@
                 <!-- About comes from the About page of Magic Buds. -->
                 <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="About" />
 
-                <!-- This card shows the name, the version and the maker of the app. -->
                 <Border Style="{StaticResource SettingsCardStyle}">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>

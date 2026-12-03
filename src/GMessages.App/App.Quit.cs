@@ -108,7 +108,6 @@ public sealed partial class App
         }
         catch (Exception ex)
         {
-            // Nothing is left to do but exit.
             AppLog.QuitStepFailed(_logger, ex.GetType().Name);
             return false;
         }

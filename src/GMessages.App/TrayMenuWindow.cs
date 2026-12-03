@@ -26,6 +26,8 @@ internal sealed partial class TrayMenuWindow : XamlWindow
 
     private readonly Grid _root       = new();
     private readonly MenuFlyout _menu = new() { ShouldConstrainToRootBounds = false };
+    private readonly MenuFlyoutSeparator _updateSeparator = new();
+    private MenuFlyoutItem? _updateItem;
     private FlyoutShowOptions? _pendingShow;
     private bool _closed;
 
@@ -115,10 +117,6 @@ internal sealed partial class TrayMenuWindow : XamlWindow
         _              => ElementTheme.Default,
     };
 
-    // The install update item and its separator, while an update waits
-    private MenuFlyoutItem? _updateItem;
-    private readonly MenuFlyoutSeparator _updateSeparator = new();
-
     /// <summary>
     /// Shows the install update item at the top of the menu for a version, or hides it for null.
     /// </summary>
@@ -164,7 +162,6 @@ internal sealed partial class TrayMenuWindow : XamlWindow
         Hide();
     }
 
-    // The host hides however the menu closed.
     private void OnMenuClosed()
     {
         if (_closed)

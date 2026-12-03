@@ -51,7 +51,6 @@ public sealed partial class GmClient
     /// <summary>
     /// Gets one conversation.
     /// </summary>
-    /// <remarks>Ported from <see href="https://github.com/mautrix/gmessages/blob/ba33f4875a491f5cb47db8a6baf42a8869f5f383/pkg/libgm/methods.go">GetConversation</see>.</remarks>
     /// <param name="conversationId">The conversation ID.</param>
     /// <param name="ct">Cancels the wait.</param>
     /// <returns>The conversation, or null when the answer has none. Go returns nil in that case.</returns>
@@ -70,7 +69,6 @@ public sealed partial class GmClient
     /// <summary>
     /// Finds the conversation with the given numbers, or creates it.
     /// </summary>
-    /// <remarks>Ported from <see href="https://github.com/mautrix/gmessages/blob/ba33f4875a491f5cb47db8a6baf42a8869f5f383/pkg/libgm/methods.go">GetOrCreateConversation</see>.</remarks>
     /// <param name="request">The numbers, and the RCS group name and flag for a new RCS group.</param>
     /// <param name="ct">Cancels the wait.</param>
     /// <returns>The conversation and whether the phone found it, created it or needs RCS for it.</returns>
@@ -113,7 +111,6 @@ public sealed partial class GmClient
     /// <summary>
     /// Fetches a page of messages of a conversation, newest first.
     /// </summary>
-    /// <remarks>Ported from <see href="https://github.com/mautrix/gmessages/blob/ba33f4875a491f5cb47db8a6baf42a8869f5f383/pkg/libgm/methods.go">FetchMessages</see>.</remarks>
     /// <param name="conversationId">The conversation ID.</param>
     /// <param name="count">How many messages to ask for.</param>
     /// <param name="cursor">Where the previous page ended, or null for the newest page.</param>
@@ -290,7 +287,6 @@ public sealed partial class GmClient
     /// <summary>
     /// Gets the photos of conversation participants.
     /// </summary>
-    /// <remarks>Ported from <see href="https://github.com/mautrix/gmessages/blob/ba33f4875a491f5cb47db8a6baf42a8869f5f383/pkg/libgm/methods.go">GetParticipantThumbnail</see>.</remarks>
     /// <param name="participantIds">The participant IDs.</param>
     /// <param name="ct">Cancels the wait.</param>
     /// <returns>The thumbnails.</returns>
@@ -304,7 +300,6 @@ public sealed partial class GmClient
     /// <summary>
     /// Gets the photos of contacts.
     /// </summary>
-    /// <remarks>Ported from <see href="https://github.com/mautrix/gmessages/blob/ba33f4875a491f5cb47db8a6baf42a8869f5f383/pkg/libgm/methods.go">GetContactThumbnail</see>.</remarks>
     /// <param name="contactIds">The contact IDs.</param>
     /// <param name="ct">Cancels the wait.</param>
     /// <returns>The thumbnails.</returns>

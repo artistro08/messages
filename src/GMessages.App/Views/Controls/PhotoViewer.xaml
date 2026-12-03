@@ -100,7 +100,6 @@
                     Glyph="&#xE8A7;" />
             </Button>
 
-            <!-- Open with opens the app picker of Windows for any photo or video. -->
             <Button
                 Width="40"
                 Height="40"

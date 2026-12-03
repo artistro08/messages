@@ -57,7 +57,6 @@ internal static unsafe class XamlHost
     /// </summary>
     public static void Start()
     {
-        // WinUI 2.8 comes from a dynamic dependency.
         var options                  = new CreatePackageDependencyOptions { LifetimeArtifactKind = PackageDependencyLifetimeArtifactKind.Process };
         PackageDependency dependency = PackageDependency.Create(WinUIFramework, WinUIMinVersion, options);
         WinUIContext                 = dependency.Add(new AddPackageDependencyOptions { Rank = -1 });

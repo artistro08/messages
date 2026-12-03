@@ -1,7 +1,7 @@
 namespace GMessages.App.UITests.Driver;
 
 /// <summary>
-/// Polls a condition until it holds or a timeout passes. The UI tests wait only this way, with no fixed sleeps.
+/// Polls a condition until it holds or a timeout passes.
 /// </summary>
 public static class Wait
 {

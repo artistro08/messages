@@ -330,10 +330,6 @@ public sealed class FakeGoogleServer : IAsyncDisposable
         _stop.Dispose();
     }
 
-    // =========================================================================
-    // ROUTING
-    // =========================================================================
-
     private async Task AcceptLoopAsync()
     {
         while (!_stop.IsCancellationRequested)
@@ -511,10 +507,6 @@ public sealed class FakeGoogleServer : IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // LONG POLL
-    // =========================================================================
-
     // The answer is "[[" and a startup ack at once. Payloads follow as they come, with a heartbeat when idle.
     // A killed long poll ends with "]]".
     private async Task LongPollAsync(HttpListenerResponse response)
@@ -650,10 +642,6 @@ public sealed class FakeGoogleServer : IAsyncDisposable
         await body.FlushAsync();
     }
 
-    // =========================================================================
-    // ANSWERS
-    // =========================================================================
-
     // The device ID in the web config becomes the session ID of the client.
     private Config Config() => new()
     {
@@ -689,10 +677,6 @@ public sealed class FakeGoogleServer : IAsyncDisposable
         TachyonAuthToken = ByteString.CopyFromUtf8("fake-tachyon-token"),
         TTL              = (long)(SlowStart ? TimeSpan.FromMinutes(30) : TimeSpan.FromHours(24)).TotalMicroseconds,
     };
-
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
 
     private static async Task RespondAsync(HttpListenerResponse response, int status, string contentType, byte[] body)
     {

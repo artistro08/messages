@@ -67,7 +67,6 @@ public sealed partial class SettingsPage : UserControl
         AddChoices(SnoozeBox, ViewModel.SnoozeChoices);
         AddHandler(PointerPressedEvent, new PointerEventHandler(OnPagePressed), true);
 
-        // The box holds "Windows default" now, and the active microphones of Windows after the search.
         MicrophoneBox.Items.Add(ChatCopy.WindowsDefault);
         _ = LoadMicrophonesAsync();
 
@@ -190,9 +189,9 @@ public sealed partial class SettingsPage : UserControl
         }
 
         var path = new List<DependencyObject>();
-        for (DependencyObject? at = e.OriginalSource?.As<DependencyObject>(); at is not null; at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? node = e.OriginalSource?.As<DependencyObject>(); node is not null; node = VisualTreeHelper.GetParent(node))
         {
-            path.Add(at);
+            path.Add(node);
         }
 
         if (!path.Contains(this))

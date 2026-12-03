@@ -95,9 +95,9 @@ public static class ShortcutMap
                 >= VirtualKey.NumberPad1 and <= VirtualKey.NumberPad9 => key - VirtualKey.NumberPad1,
                 _                                                     => null,
             };
-            if (place is { } p)
+            if (place is { } index)
             {
-                return ShortcutCommand.OpenConversation1 + p;
+                return ShortcutCommand.OpenConversation1 + index;
             }
 
             return key switch
@@ -114,22 +114,17 @@ public static class ShortcutMap
             };
         }
 
-        if (ctrl && shift)
+        return key switch
         {
-            return key switch
-            {
-                VirtualKey.Z when !focusInTextBox => ShortcutCommand.UndoArchive,
-                VirtualKey.K                      => ShortcutCommand.FocusConversationList,
-                VirtualKey.E                      => ShortcutCommand.ToggleEmoji,
-                VirtualKey.O                      => ShortcutCommand.ShowDetails,
-                VirtualKey.A                      => ShortcutCommand.AttachFiles,
-                VirtualKey.P                      => ShortcutCommand.AttachPhotos,
-                Comma                             => ShortcutCommand.PreviousConversation,
-                Slash                             => ShortcutCommand.ShowHelp,
-                _                                 => null,
-            };
-        }
-
-        return null;
+            VirtualKey.Z when !focusInTextBox => ShortcutCommand.UndoArchive,
+            VirtualKey.K                      => ShortcutCommand.FocusConversationList,
+            VirtualKey.E                      => ShortcutCommand.ToggleEmoji,
+            VirtualKey.O                      => ShortcutCommand.ShowDetails,
+            VirtualKey.A                      => ShortcutCommand.AttachFiles,
+            VirtualKey.P                      => ShortcutCommand.AttachPhotos,
+            Comma                             => ShortcutCommand.PreviousConversation,
+            Slash                             => ShortcutCommand.ShowHelp,
+            _                                 => null,
+        };
     }
 }

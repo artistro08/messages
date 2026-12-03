@@ -59,7 +59,7 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
     /// </summary>
     public const string LatestReleaseUrl = "https://api.github.com/repos/artistro08/messages/releases/latest";
 
-    // No installer this big is real
+    // A real installer is never this big.
     private const long MaxInstallerBytes = 512L * 1024 * 1024;
 
     private readonly HttpClient _http;
@@ -91,7 +91,7 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
         _logger         = logger;
         _http           = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
 
-        // GitHub requires a User-Agent; a generic one, with no user details
+        // GitHub requires a User-Agent. This one is generic and holds no user details.
         _http.DefaultRequestHeaders.UserAgent.ParseAdd($"{AppInfo.DisplayName}-Updater/{AppInfo.Version}");
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         _http.Timeout = TimeSpan.FromMinutes(10);
@@ -166,10 +166,6 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
         UpdateState.Failed      => "Couldn't check for updates. Try again later.",
         _                       => $"Version {AppInfo.Version}",
     };
-
-    // =========================================================================
-    // CHECK AND DOWNLOAD
-    // =========================================================================
 
     /// <summary>
     /// Asks GitHub for the latest release. A newer one with an installer for this PC sets
@@ -271,11 +267,10 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
         return release.Assets.FirstOrDefault(asset => string.Equals(asset.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    // The tag without its v, as a version; null for a tag that isn't one
     private static Version? ReleaseVersion(GitHubRelease release) =>
         Version.TryParse(release.TagName.TrimStart('v', 'V'), out var version) ? version : null;
 
-    // 1.0 and 1.0.0 compare equal: missing parts count as 0
+    // A missing part counts as 0, so 1.0 and 1.0.0 compare equal.
     private static Version Normalize(Version version) =>
         new(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0));
 
@@ -283,7 +278,7 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
     {
         using var response = await _http.GetAsync(LatestReleaseUrl, cancellationToken).ConfigureAwait(false);
 
-        // No release published yet
+        // GitHub gives 404 when no release is published yet.
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return null;
@@ -295,7 +290,7 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
 
     private async Task<string> DownloadCheckedAsync(GitHubAsset installer, CancellationToken cancellationToken)
     {
-        // The checksum GitHub computed on upload
+        // GitHub computes the digest on upload.
         if (installer.Digest is not { } digest || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The release has no SHA-256 digest.");
@@ -348,7 +343,7 @@ public sealed partial class Updater : INotifyPropertyChanged, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A file still in use goes at the next start
+            // A file that is still in use goes at the next start.
         }
     }
 

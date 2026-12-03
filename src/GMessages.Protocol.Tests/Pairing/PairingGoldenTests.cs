@@ -31,12 +31,12 @@ public class PairingGoldenTests
 
     private static PairingSession GoSession()
     {
-        JsonElement s = Go.GetProperty("session");
-        var dest      = new PrimaryDevice(s.GetProperty("destRegId").GetString()!, s.GetProperty("destUnknownInt").GetUInt64(), s.GetProperty("destUnknownTs").GetUInt64(), default);
+        JsonElement goSession = Go.GetProperty("session");
+        var dest              = new PrimaryDevice(goSession.GetProperty("destRegId").GetString()!, goSession.GetProperty("destUnknownInt").GetUInt64(), goSession.GetProperty("destUnknownTs").GetUInt64(), default);
         return PairingSession.FromPrivateKey(
-            Guid.Parse(s.GetProperty("uuid").GetString()!),
-            DateTimeOffset.FromUnixTimeMilliseconds(s.GetProperty("startUnixMilli").GetInt64()),
-            Golden.Hex(s.GetProperty("clientScalarHex")),
+            Guid.Parse(goSession.GetProperty("uuid").GetString()!),
+            DateTimeOffset.FromUnixTimeMilliseconds(goSession.GetProperty("startUnixMilli").GetInt64()),
+            Golden.Hex(goSession.GetProperty("clientScalarHex")),
             dest);
     }
 
@@ -48,7 +48,7 @@ public class PairingGoldenTests
         return session;
     }
 
-    private static GaiaPairingResponseContainer Container(JsonElement c) => GaiaPairingResponseContainer.Parser.ParseFrom(Golden.Hex(c.GetProperty("containerHex")));
+    private static GaiaPairingResponseContainer Container(JsonElement testCase) => GaiaPairingResponseContainer.Parser.ParseFrom(Golden.Hex(testCase.GetProperty("containerHex")));
 
     /// <summary>
     /// Both emoji lists equal the Go lists, item by item, in an ordinal comparison. The lists include ZWJ sequences and emoji without a variation selector.
@@ -58,7 +58,7 @@ public class PairingGoldenTests
     {
         foreach ((string name, IReadOnlyList<string> list) in new[] { ("emojisV0", PairingEmojis.V0), ("emojisV1", PairingEmojis.V1) })
         {
-            string[] go = [.. Go.GetProperty(name).EnumerateArray().Select(e => e.GetString()!)];
+            string[] go = [.. Go.GetProperty(name).EnumerateArray().Select(emoji => emoji.GetString()!)];
             Assert.AreEqual(go.Length, list.Count, name);
             for (int i = 0; i < go.Length; i++)
             {
@@ -87,7 +87,7 @@ public class PairingGoldenTests
     [TestMethod]
     public void InitPayload_EqualsGo_ExceptRandom()
     {
-        JsonElement s          = Go.GetProperty("session");
+        JsonElement goSession  = Go.GetProperty("session");
         PairingSession session = GoSession();
 
         (byte[] init, _) = session.PreparePayloads();
@@ -95,9 +95,9 @@ public class PairingGoldenTests
         var message     = Ukey2Message.Parser.ParseFrom(init);
         var clientInit  = Ukey2ClientInit.Parser.ParseFrom(message.MessageData);
         Assert.AreEqual(32, clientInit.Random.Length);
-        clientInit.Random   = ByteString.CopyFrom(Golden.Hex(s.GetProperty("initRandomHex")));
+        clientInit.Random   = ByteString.CopyFrom(Golden.Hex(goSession.GetProperty("initRandomHex")));
         message.MessageData = clientInit.ToByteString();
-        Assert.AreEqual(s.GetProperty("initPayloadHex").GetString(), Convert.ToHexStringLower(message.ToByteArray()));
+        Assert.AreEqual(goSession.GetProperty("initPayloadHex").GetString(), Convert.ToHexStringLower(message.ToByteArray()));
         CollectionAssert.AreEqual(init, session.InitPayload);
     }
 
@@ -107,15 +107,15 @@ public class PairingGoldenTests
     [TestMethod]
     public void ProcessServerInit_EmojiAndNextKey_MatchGo_AllFourCases()
     {
-        foreach (JsonElement c in Go.GetProperty("serverInit").EnumerateArray())
+        foreach (JsonElement testCase in Go.GetProperty("serverInit").EnumerateArray())
         {
             PairingSession session = SessionWithGoInit();
 
-            string emoji = session.ProcessServerInit(Container(c));
+            string emoji = session.ProcessServerInit(Container(testCase));
 
-            Assert.IsTrue(string.Equals(c.GetProperty("emoji").GetString(), emoji, StringComparison.Ordinal), $"emoji {emoji}");
-            Assert.AreEqual(c.GetProperty("nextKeyHex").GetString(), Convert.ToHexStringLower(session.NextKey));
-            Assert.AreEqual(c.GetProperty("keyDerivationVersion").GetInt32(), session.KeyDerivationVersion);
+            Assert.IsTrue(string.Equals(testCase.GetProperty("emoji").GetString(), emoji, StringComparison.Ordinal), $"emoji {emoji}");
+            Assert.AreEqual(testCase.GetProperty("nextKeyHex").GetString(), Convert.ToHexStringLower(session.NextKey));
+            Assert.AreEqual(testCase.GetProperty("keyDerivationVersion").GetInt32(), session.KeyDerivationVersion);
         }
     }
 
@@ -125,15 +125,15 @@ public class PairingGoldenTests
     [TestMethod]
     public void DeriveRequestKeys_MatchGo_AllFourCases()
     {
-        foreach (JsonElement c in Go.GetProperty("serverInit").EnumerateArray())
+        foreach (JsonElement testCase in Go.GetProperty("serverInit").EnumerateArray())
         {
             PairingSession session = SessionWithGoInit();
-            session.ProcessServerInit(Container(c));
+            session.ProcessServerInit(Container(testCase));
 
             (byte[] aes, byte[] hmac) = session.DeriveRequestKeys();
 
-            Assert.AreEqual(c.GetProperty("aesKeyHex").GetString(), Convert.ToHexStringLower(aes));
-            Assert.AreEqual(c.GetProperty("hmacKeyHex").GetString(), Convert.ToHexStringLower(hmac));
+            Assert.AreEqual(testCase.GetProperty("aesKeyHex").GetString(), Convert.ToHexStringLower(aes));
+            Assert.AreEqual(testCase.GetProperty("hmacKeyHex").GetString(), Convert.ToHexStringLower(hmac));
         }
     }
 
@@ -144,7 +144,7 @@ public class PairingGoldenTests
     [TestMethod]
     public async Task FinishAsync_StoresKeysAndIds_MatchGo_AllFourCases()
     {
-        foreach (JsonElement c in Go.GetProperty("serverInit").EnumerateArray())
+        foreach (JsonElement testCase in Go.GetProperty("serverInit").EnumerateArray())
         {
             // The fake phone accepts the finish with an empty answer, as in the Go export.
             AuthData auth   = AuthDataGoldenTests.BuildGolden();
@@ -152,22 +152,22 @@ public class PairingGoldenTests
             var handler     = new FakeHttpHandler { Time = time };
             var http        = new GmHttpClient(new HttpClient(handler), new HttpClient(handler), auth.Cookies, time, NullLogger.Instance);
             var rpc         = new RpcSession(http, auth, GmEndpoints.Production, time, NullLogger.Instance);
-            handler.Respond = (_, req) =>
+            handler.Respond = (_, request) =>
             {
-                GaiaPairingTests.Deliver(rpc, req, []);
+                GaiaPairingTests.Deliver(rpc, request, []);
                 return FakeHttpHandler.Response(HttpStatusCode.OK, "application/json+protobuf", "[]"u8.ToArray());
             };
             (GaiaPairing pairing, _) = GaiaPairingTests.CreatePairing(http, rpc, auth, time);
             PairingSession session   = SessionWithGoInit();
-            session.ProcessServerInit(Container(c));
+            session.ProcessServerInit(Container(testCase));
 
             string phoneId = await pairing.FinishAsync(session, CancellationToken.None);
 
-            Assert.AreEqual(c.GetProperty("phoneId").GetString(), phoneId);
-            Assert.AreEqual(Guid.Parse(c.GetProperty("pairingId").GetString()!), auth.PairingId);
-            Assert.AreEqual(c.GetProperty("destPhoneId").GetUInt64(), auth.DestPhoneId);
-            Assert.AreEqual(c.GetProperty("aesKeyHex").GetString(), Convert.ToHexStringLower(auth.RequestCrypto.AesKey));
-            Assert.AreEqual(c.GetProperty("hmacKeyHex").GetString(), Convert.ToHexStringLower(auth.RequestCrypto.HmacKey));
+            Assert.AreEqual(testCase.GetProperty("phoneId").GetString(), phoneId);
+            Assert.AreEqual(Guid.Parse(testCase.GetProperty("pairingId").GetString()!), auth.PairingId);
+            Assert.AreEqual(testCase.GetProperty("destPhoneId").GetUInt64(), auth.DestPhoneId);
+            Assert.AreEqual(testCase.GetProperty("aesKeyHex").GetString(), Convert.ToHexStringLower(auth.RequestCrypto.AesKey));
+            Assert.AreEqual(testCase.GetProperty("hmacKeyHex").GetString(), Convert.ToHexStringLower(auth.RequestCrypto.HmacKey));
         }
     }
 
@@ -177,13 +177,13 @@ public class PairingGoldenTests
     [TestMethod]
     public void ProcessServerInit_InvalidInputs_FailLikeGo()
     {
-        foreach (JsonProperty c in Go.GetProperty("serverInitErrors").EnumerateObject())
+        foreach (JsonProperty testCase in Go.GetProperty("serverInitErrors").EnumerateObject())
         {
             PairingSession session = SessionWithGoInit();
 
-            var ex = Assert.ThrowsExactly<InvalidDataException>(() => session.ProcessServerInit(Container(c.Value)), c.Name);
+            var ex = Assert.ThrowsExactly<InvalidDataException>(() => session.ProcessServerInit(Container(testCase.Value)), testCase.Name);
 
-            Assert.AreEqual(c.Value.GetProperty("error").GetString(), ex.Message, c.Name);
+            Assert.AreEqual(testCase.Value.GetProperty("error").GetString(), ex.Message, testCase.Name);
         }
     }
 
@@ -202,9 +202,9 @@ public class PairingGoldenTests
         var http        = new GmHttpClient(new HttpClient(handler), new HttpClient(handler), auth.Cookies, time, NullLogger.Instance);
         var rpc         = new RpcSession(http, auth, GmEndpoints.Production, time, NullLogger.Instance);
         byte[] response = Golden.Hex(Go.GetProperty("serverInitErrors").GetProperty("version2").GetProperty("containerHex"));
-        handler.Respond = (_, req) =>
+        handler.Respond = (_, request) =>
         {
-            GaiaPairingTests.Deliver(rpc, req, response);
+            GaiaPairingTests.Deliver(rpc, request, response);
             return FakeHttpHandler.Response(HttpStatusCode.OK, "application/json+protobuf", "[]"u8.ToArray());
         };
         (GaiaPairing pairing, _) = GaiaPairingTests.CreatePairing(http, rpc, auth, time);
@@ -220,8 +220,8 @@ public class PairingGoldenTests
         Assert.AreEqual(names.Length, handler.Requests.Count);
         for (int i = 0; i < names.Length; i++)
         {
-            JsonElement g = go.GetProperty(names[i]);
-            var goMsg     = PbLiteSerializer.Deserialize<OutgoingRPCMessage>(Encoding.UTF8.GetBytes(g.GetProperty("bodyText").GetString()!));
+            JsonElement goRequest = go.GetProperty(names[i]);
+            var goMsg             = PbLiteSerializer.Deserialize<OutgoingRPCMessage>(Encoding.UTF8.GetBytes(goRequest.GetProperty("bodyText").GetString()!));
             var csMsg     = PbLiteSerializer.Deserialize<OutgoingRPCMessage>(handler.Requests[i].Body);
             var goData    = OutgoingRPCData.Parser.ParseFrom(goMsg.Data.MessageData);
             var csData    = OutgoingRPCData.Parser.ParseFrom(csMsg.Data.MessageData);
@@ -243,8 +243,8 @@ public class PairingGoldenTests
             }
 
             csMsg.Data.MessageData = csData.ToByteString();
-            Assert.AreEqual(g.GetProperty("bodyText").GetString(), Encoding.UTF8.GetString(PbLiteSerializer.Serialize(csMsg)), names[i]);
-            Assert.AreEqual(g.GetProperty("url").GetString(), handler.Requests[i].Url, names[i]);
+            Assert.AreEqual(goRequest.GetProperty("bodyText").GetString(), Encoding.UTF8.GetString(PbLiteSerializer.Serialize(csMsg)), names[i]);
+            Assert.AreEqual(goRequest.GetProperty("url").GetString(), handler.Requests[i].Url, names[i]);
         }
     }
 
@@ -254,16 +254,16 @@ public class PairingGoldenTests
     [TestMethod]
     public void FinishErrorCodes_MapLikeGo()
     {
-        foreach (JsonElement f in Go.GetProperty("finishErrors").EnumerateArray())
+        foreach (JsonElement testCase in Go.GetProperty("finishErrors").EnumerateArray())
         {
-            var response = new GaiaPairingResponseContainer { FinishErrorType = 1, FinishErrorCode = (GaiaPairingErrorCode)f.GetProperty("code").GetInt32() };
+            var response = new GaiaPairingResponseContainer { FinishErrorType = 1, FinishErrorCode = (GaiaPairingErrorCode)testCase.GetProperty("code").GetInt32() };
 
             PairingException ex = GaiaPairing.MapFinishError(response);
 
-            string code = f.GetProperty("codeName").GetString()!;
-            Assert.AreEqual(Enum.Parse<PairingFailure>(f.GetProperty("failure").GetString()!), ex.Failure, code);
+            string code = testCase.GetProperty("codeName").GetString()!;
+            Assert.AreEqual(Enum.Parse<PairingFailure>(testCase.GetProperty("failure").GetString()!), ex.Failure, code);
             // The owner chose different wording for the two phone-cancel messages than the Go text.
-            string expected = f.GetProperty("error").GetString()!.Replace("user cancelled pairing on phone", GaiaPairing.CanceledOnPhoneMessage, StringComparison.Ordinal);
+            string expected = testCase.GetProperty("error").GetString()!.Replace("user cancelled pairing on phone", GaiaPairing.CanceledOnPhoneMessage, StringComparison.Ordinal);
             Assert.AreEqual(expected, ex.Message, code);
         }
     }

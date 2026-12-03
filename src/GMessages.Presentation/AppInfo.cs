@@ -41,8 +41,8 @@ public static class AppInfo
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         if (!string.IsNullOrEmpty(informational))
         {
-            int plus = informational.IndexOf('+', StringComparison.Ordinal);
-            return plus < 0 ? informational : informational[..plus];
+            int metadataStart = informational.IndexOf('+', StringComparison.Ordinal);
+            return metadataStart < 0 ? informational : informational[..metadataStart];
         }
 
         return assembly.GetName().Version?.ToString() ?? "0.0.0";

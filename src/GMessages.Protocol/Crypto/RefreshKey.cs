@@ -37,23 +37,17 @@ public sealed class RefreshKey
     /// <summary>
     /// Generates a new P-256 key.
     /// </summary>
-    /// <remarks>
-    /// Ported from <c>GenerateECDSAKey</c>.
-    /// </remarks>
     /// <returns>A new key.</returns>
     public static RefreshKey Generate()
     {
-        using ECDsa ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        ECParameters p    = ecdsa.ExportParameters(true);
-        return new RefreshKey(p.D!, p.Q.X!, p.Q.Y!);
+        using ECDsa ecdsa       = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        ECParameters parameters = ecdsa.ExportParameters(true);
+        return new RefreshKey(parameters.D!, parameters.Q.X!, parameters.Q.Y!);
     }
 
     /// <summary>
-    /// Builds a key from the stored JWK parts.
+    /// Builds a key from the stored JWK parts and pads each part on the left to 32 bytes.
     /// </summary>
-    /// <remarks>
-    /// As in Go, the method pads a part shorter than 32 bytes on the left with zeros.
-    /// </remarks>
     /// <param name="d">The private scalar.</param>
     /// <param name="x">The public X coordinate.</param>
     /// <param name="y">The public Y coordinate.</param>
@@ -62,11 +56,8 @@ public sealed class RefreshKey
     public static RefreshKey FromJwk(byte[] d, byte[] x, byte[] y) => new(Pad(d), Pad(x), Pad(y));
 
     /// <summary>
-    /// Creates an <see cref="ECDsa"/> that holds this key.
+    /// Creates an <see cref="ECDsa"/> that holds this key. The caller must dispose it.
     /// </summary>
-    /// <remarks>
-    /// The caller owns the result and must dispose it.
-    /// </remarks>
     /// <returns>A new <see cref="ECDsa"/>.</returns>
     public ECDsa ToECDsa() => ECDsa.Create(new ECParameters
     {

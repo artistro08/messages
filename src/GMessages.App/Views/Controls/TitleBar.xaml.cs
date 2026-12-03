@@ -189,7 +189,7 @@ public sealed partial class TitleBar : UserControl
         var holes    = new List<RECT>();
         foreach (FrameworkElement element in _passthroughOverride ?? (FrameworkElement[])[BackButton, PaneToggleButton, .. _passthrough])
         {
-            if (element.Visibility == Visibility.Visible && element.ActualWidth > 0 && ToClient(element, scale) is { } hole)
+            if (element.Visibility == Visibility.Visible && ToClient(element, scale) is { } hole)
             {
                 holes.Add(hole);
             }
@@ -201,13 +201,13 @@ public sealed partial class TitleBar : UserControl
             return;
         }
 
-        var layout = new TitleBarLayout(bar, minimize, maximize, close, holes);
         if (_lastLayout is { } last && last.Bar.Equals(bar) && last.Minimize.Equals(minimize) && last.Maximize.Equals(maximize) && last.Close.Equals(close)
             && last.Passthrough.SequenceEqual(holes))
         {
             return;
         }
 
+        var layout  = new TitleBarLayout(bar, minimize, maximize, close, holes);
         _lastLayout = layout;
         _window.SetTitleBar(layout);
     }
@@ -250,8 +250,7 @@ public sealed partial class TitleBar : UserControl
     {
         bool maximized              = _window?.IsMaximized == true;
         MaximizeButton.Content      = maximized ? "" : "";
-        string name                 = maximized ? "Restore" : "Maximize";
-        AutomationProperties.SetName(MaximizeButton, name);
+        AutomationProperties.SetName(MaximizeButton, maximized ? "Restore" : "Maximize");
     }
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => RunCommand(SC_MINIMIZE);

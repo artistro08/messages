@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using GMessages.App.Media;
@@ -24,6 +25,7 @@ using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Shapes;
 using WinRT;
 using Muxc = Microsoft.UI.Xaml.Controls;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace GMessages.App.Views;
 
@@ -189,7 +191,6 @@ public sealed partial class ChatPane : UserControl
     // The opened chat whose first drawn bubbles the log still waits for, or null.
     private ChatViewModel? _firstDrawFor;
 
-    // The content and view heights that the list last had.
     private double _lastExtent;
     private double _lastViewport;
 
@@ -268,7 +269,6 @@ public sealed partial class ChatPane : UserControl
             _reactionButtons.Add((button, back, emoji));
         }
 
-        // More reactions opens the emoji picker of the app, which offers any emoji.
         var more = new Button
         {
             Width   = MoreReactionsSize,
@@ -300,7 +300,6 @@ public sealed partial class ChatPane : UserControl
         // The Paste of the right-click menu of the message box also takes a copied picture or file.
         TextMenu.Attach(DraftBox, PasteMediaFromMenu);
 
-        // The typing dots bounce only while their bubble shows.
         TypingBubble.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AnimateTypingDots(TypingBubble.Visibility == Visibility.Visible));
 
         // The events of the static settings hold the pane only while it is loaded. Thus they do not keep the pane of a
@@ -473,17 +472,13 @@ public sealed partial class ChatPane : UserControl
         return true;
     }
 
-    // =========================================================================
-    // X:BIND HELPERS
-    // =========================================================================
-
     /// <summary>
     /// Gets the AutomationId of a chip part: the prefix and the number of the chip.
     /// </summary>
     /// <param name="prefix">The prefix, such as <c>Chat.Attachment.</c>.</param>
     /// <param name="id">The number of the chip.</param>
     /// <returns>The AutomationId.</returns>
-    public static string ChipIdOf(string prefix, int id) => prefix + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public static string ChipIdOf(string prefix, int id) => prefix + id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Gets the image of a chip. A photo chip decodes its picture small from the file and never reads it whole. A video
@@ -561,10 +556,6 @@ public sealed partial class ChatPane : UserControl
     /// <returns>The opacity of the icon.</returns>
     public static double EnabledOpacity(bool isEnabled) => isEnabled ? 1 : DisabledOpacity;
 
-    // =========================================================================
-    // EVENT HANDLERS
-    // =========================================================================
-
     // Windows raises this event off the UI thread. The typing dots follow the animation setting as it changes.
     private void OnAnimationsEnabledChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args) =>
         XamlHost.Dispatcher.TryEnqueue(() => AnimateTypingDots(TypingBubble.Visibility == Visibility.Visible));
@@ -618,7 +609,6 @@ public sealed partial class ChatPane : UserControl
         }
     }
 
-    // Shows the bubbles of the new chat and follows their changes.
     private static void OnChatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var pane = (ChatPane)d;
@@ -1116,7 +1106,6 @@ public sealed partial class ChatPane : UserControl
         return at - first < 1;
     }
 
-    // Puts the keyboard focus on the newest bubble, at the bottom of the list.
     private bool FocusNewestBubble()
     {
         int last = MessageList.Items.Count - 1;
@@ -1224,7 +1213,6 @@ public sealed partial class ChatPane : UserControl
 
     private void OnAttachClick(object sender, RoutedEventArgs e) => OpenAttachPicker(photos: false);
 
-    // The remove button of a chip drops that attachment and puts the cursor back in the message box.
     private void OnRemoveAttachmentClick(object sender, RoutedEventArgs e)
     {
         if (sender.As<FrameworkElement>().DataContext is PendingAttachment attachment && Chat is not null)
@@ -1233,10 +1221,6 @@ public sealed partial class ChatPane : UserControl
             DraftBox.Focus(FocusState.Programmatic);
         }
     }
-
-    // =========================================================================
-    // BUBBLE MENU
-    // =========================================================================
 
     // A right-click on a bubble opens the bubble menu at the pointer. The Application key or Shift + F10 in its row
     // opens the menu over the back of the bubble. On a link preview card, the menu of the card opens instead.
@@ -1301,7 +1285,7 @@ public sealed partial class ChatPane : UserControl
 
         BubbleMenuCopy.Visibility      = bubble.HasCopyText ? Visibility.Visible : Visibility.Collapsed;
         BubbleMenuCopyLink.Visibility  = bubble.LinkUrl is not null ? Visibility.Visible : Visibility.Collapsed;
-        BubbleMenuCopyImage.Visibility = bubble.HasPhoto && !bubble.IsMediaWaiting ?Visibility.Visible : Visibility.Collapsed;
+        BubbleMenuCopyImage.Visibility = bubble.HasPhoto && !bubble.IsMediaWaiting ? Visibility.Visible : Visibility.Collapsed;
         BubbleMenuOpen.Visibility      = canOpen ? Visibility.Visible : Visibility.Collapsed;
         BubbleMenuOpenWith.Visibility  = hasFile ? Visibility.Visible : Visibility.Collapsed;
         BubbleMenuSaveAs.Visibility    = hasFile ? Visibility.Visible : Visibility.Collapsed;
@@ -1310,7 +1294,6 @@ public sealed partial class ChatPane : UserControl
         ShowMenuAt(BubbleMenu, anchor, at);
     }
 
-    // Opens a menu at a point on the element for a right-click, else at the element.
     private static void ShowMenuAt(MenuFlyout menu, FrameworkElement anchor, Windows.Foundation.Point? at)
     {
         if (at is { } point)
@@ -1465,10 +1448,6 @@ public sealed partial class ChatPane : UserControl
     private static NativeMethods.KEYBOARD_INPUT Key(ushort virtualKey, uint flags) =>
         new() { type = NativeMethods.INPUT_KEYBOARD, wVk = virtualKey, dwFlags = flags };
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     // Notes the content and view heights. True when either height differs from the last height seen. The view height
     // changes when the typing dots, the reply chip or a longer draft show or hide. That change is not a
     // scroll, so a pinned list stays on the newest message.
@@ -1600,9 +1579,9 @@ public sealed partial class ChatPane : UserControl
     {
         // The log times the open in milliseconds only. The first open froze the app when it drew every emoji at once.
         // See EmojiRowFactory.
-        long start     = System.Diagnostics.Stopwatch.GetTimestamp();
+        long start     = Stopwatch.GetTimestamp();
         Flyout picker  = _emojiPicker ??= BuildEmojiPicker();
-        long built     = System.Diagnostics.Stopwatch.GetTimestamp();
+        long built     = Stopwatch.GetTimestamp();
         int open       = ++_emojiOpens;
         _emojiTarget   = bubble;
         if (_emojiSearch is { } search)
@@ -1617,22 +1596,22 @@ public sealed partial class ChatPane : UserControl
         picker.ShowAt(anchor);
 
         // The timing runs for 2 seconds from the open. The longest gap between frames is how long the app stood still.
-        long last  = System.Diagnostics.Stopwatch.GetTimestamp();
+        long last  = Stopwatch.GetTimestamp();
         long stall = 0;
         Windows.UI.Xaml.Media.CompositionTarget.Rendering += OnRendering;
 
         void OnRendering(object? sender, object e)
         {
-            long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            stall    = Math.Max(stall, (long)System.Diagnostics.Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+            long now = Stopwatch.GetTimestamp();
+            stall    = Math.Max(stall, (long)Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
             last     = now;
-            if (System.Diagnostics.Stopwatch.GetElapsedTime(start, now).TotalSeconds < 2)
+            if (Stopwatch.GetElapsedTime(start, now).TotalSeconds < 2)
             {
                 return;
             }
 
             Windows.UI.Xaml.Media.CompositionTarget.Rendering -= OnRendering;
-            long buildMs  = (long)System.Diagnostics.Stopwatch.GetElapsedTime(start, built).TotalMilliseconds;
+            long buildMs  = (long)Stopwatch.GetElapsedTime(start, built).TotalMilliseconds;
             int rows      = _emojiFactory?.Made ?? 0;
             AppLog.EmojiPickerShown(App.ShellLog, open, buildMs, stall, rows);
         }

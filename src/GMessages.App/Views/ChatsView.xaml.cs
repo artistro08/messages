@@ -97,7 +97,6 @@ public sealed partial class ChatsView : UserControl
     private readonly SettingsViewModel _settings;
     private readonly ScrollHider _startChatHider = new(StartChatNudge);
 
-    // The scroller of the list, found after the list has its template, and its last offset.
     private ScrollViewer? _listScroller;
     private double _listOffset;
 
@@ -120,10 +119,8 @@ public sealed partial class ChatsView : UserControl
     // True while a navigation key in the list moves its selection. See OnListPreviewKeyDown.
     private bool _selectingWithKeys;
 
-    // The open chat that the tile pills last showed for. See ShowPinnedPills.
     private string? _pillChatId;
 
-    // The width of the list beside the chat, saved or default, and the width at the start of a resize.
     private double _listWidth;
     private double? _widthAtResize;
 
@@ -142,7 +139,7 @@ public sealed partial class ChatsView : UserControl
         StartChatText.Text  = ChatCopy.StartChat;
         EmptyStateText.Text = ChatCopy.StartAConversation;
 
-        ViewModel.Inbox.PinnedApart = settings.ShowPinnedGrid;
+        ViewModel.Inbox.PinnedApart         = settings.ShowPinnedGrid;
         ViewModel.Inbox.PinnedCards         = settings.ShowPinnedCards;
         ViewModel.Inbox.CardMessageArrived += OnCardMessageArrived;
         _settings.PropertyChanged          += OnSettingsChanged;
@@ -187,28 +184,13 @@ public sealed partial class ChatsView : UserControl
             _listScroller.ViewChanged -= OnListScrolled;
         }
 
-        if (_shownRows is not null)
-        {
-            _shownRows.CollectionChanged -= OnRowsChanged;
-        }
-
-        if (_shownList is not null)
-        {
-            _shownList.RowsChanging             -= OnRowsChanging;
-            _shownList.Pinned.CollectionChanged -= OnRowsChanged;
-            _shownList.PropertyChanged          -= OnListPropertyChanged;
-        }
-
+        UnhookShownList();
         ViewModel.Inbox.CardMessageArrived -= OnCardMessageArrived;
         _settings.PropertyChanged          -= OnSettingsChanged;
         ViewModel.PropertyChanged          -= OnViewModelChanged;
         Bindings.StopTracking();
         ViewModel.Dispose();
     }
-
-    // =========================================================================
-    // X:BIND HELPERS
-    // =========================================================================
 
     /// <summary>
     /// Opens the list pane, unless ☰ collapsed it or a narrow window shows the chat instead.
@@ -282,10 +264,6 @@ public sealed partial class ChatsView : UserControl
     /// <summary>Gets the name of the close button of the Undo bar for bindings.</summary>
     public static string CloseText => ChatCopy.Close;
 
-    // =========================================================================
-    // EVENT HANDLERS
-    // =========================================================================
-
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         ShowCurrentList();
@@ -348,6 +326,19 @@ public sealed partial class ChatsView : UserControl
             return;
         }
 
+        UnhookShownList();
+        _shownRows                           = rows;
+        _shownRows.CollectionChanged        += OnRowsChanged;
+        _shownList                           = list;
+        _shownList.RowsChanging             += OnRowsChanging;
+        _shownList.Pinned.CollectionChanged += OnRowsChanged;
+        _shownList.PropertyChanged          += OnListPropertyChanged;
+        _pageFailed                          = false;
+        ShowPinnedGrid();
+    }
+
+    private void UnhookShownList()
+    {
         if (_shownRows is not null)
         {
             _shownRows.CollectionChanged -= OnRowsChanged;
@@ -359,15 +350,6 @@ public sealed partial class ChatsView : UserControl
             _shownList.Pinned.CollectionChanged -= OnRowsChanged;
             _shownList.PropertyChanged          -= OnListPropertyChanged;
         }
-
-        _shownRows                          = rows;
-        _shownRows.CollectionChanged        += OnRowsChanged;
-        _shownList                           = list;
-        _shownList.RowsChanging             += OnRowsChanging;
-        _shownList.Pinned.CollectionChanged += OnRowsChanged;
-        _shownList.PropertyChanged          += OnListPropertyChanged;
-        _pageFailed                          = false;
-        ShowPinnedGrid();
     }
 
     // A user who came to the bottom during a load gets the next page when the load ends. A first page that the phone
@@ -495,10 +477,9 @@ public sealed partial class ChatsView : UserControl
         ShowPill(pill, IsOpen(pill.DataContext), animate: false);
     }
 
-    // Every pill uses this test: true when the chat of the tile is the open chat.
     private bool IsOpen(object? tile) => tile is ConversationRowViewModel row && row.Id == ViewModel.SelectedConversationId;
 
-    // The pill of a tile, found by name, which is AOT safe. See UiHelpers.FindPart. Null before the tile exists.
+    // A lookup by name is AOT safe. See UiHelpers.FindPart.
     private static UIElement? FindPill(DependencyObject container) => UiHelpers.FindPart<UIElement>(container, "SelectionPill");
 
     // Grows or shrinks 1 pill. The pill snaps with the animations of Windows off, or on a tile just made or recycled.
@@ -628,7 +609,6 @@ public sealed partial class ChatsView : UserControl
         UndoBar.Translation = new Vector3(0, show ? 0 : (float)StartChatHost.ActualHeight + StartChatGap, StartChatLift);
     }
 
-    // Start chat opened or found the conversation, which shows in place of Start chat.
     private void OnChatStarted(object? sender, string conversationId) => ViewModel.Select(conversationId);
 
     private void OnActionErrorClosed(Muxc.InfoBar sender, object args) => ViewModel.DismissActionError();
@@ -684,7 +664,6 @@ public sealed partial class ChatsView : UserControl
     // request.
     private void OnPinnedGridContextRequested(UIElement sender, ContextRequestedEventArgs e) => ShowItemMenu(PinnedGrid, e);
 
-    // Opens the menu of the list or grid item under the source, at the pointer or on the item.
     private void ShowItemMenu(ListViewBase list, ContextRequestedEventArgs e)
     {
         if (e.OriginalSource is null || ItemContainer(list, e.OriginalSource.As<DependencyObject>()) is not { } container
@@ -863,7 +842,6 @@ public sealed partial class ChatsView : UserControl
     // A pick of a row opens it. A cleared selection keeps the open conversation, as after a list swap or a row move.
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => OpenPicked(ConversationList.SelectedItem);
 
-    // Opens a picked row or tile, unless it is already open.
     private void OpenPicked(object? picked)
     {
         if (picked is not ConversationRowViewModel row || row.Id == ViewModel.SelectedConversationId)
@@ -899,6 +877,11 @@ public sealed partial class ChatsView : UserControl
             return;
         }
 
+        MarkSelectingWithKeys();
+    }
+
+    private void MarkSelectingWithKeys()
+    {
         _selectingWithKeys = true;
         XamlHost.Dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _selectingWithKeys = false);
     }
@@ -935,18 +918,18 @@ public sealed partial class ChatsView : UserControl
     // the item that got the key. The method matches the items by index, never by reference. See UiHelpers.FindPart.
     private void MoveBetweenGridAndRows(KeyRoutedEventArgs e)
     {
-        int tiles = PinnedGrid.Items.Count;
+        int tileCount = PinnedGrid.Items.Count;
         if (e.OriginalSource is null || XamlRoot is not { } root || FocusManager.GetFocusedElement(root) is not { } focused
-            || PinnedGrid.Visibility != Visibility.Visible || tiles == 0 || ConversationList.Items.Count == 0)
+            || PinnedGrid.Visibility != Visibility.Visible || tileCount == 0 || ConversationList.Items.Count == 0)
         {
             return;
         }
 
-        DependencyObject from = e.OriginalSource.As<DependencyObject>();
-        DependencyObject now  = focused.As<DependencyObject>();
-        int tile              = PinnedGrid.IndexFromContainer(from);
-        bool down             = e.Key is VirtualKey.Down or VirtualKey.GamepadDPadDown;
-        if (down && tile >= 0 && PinnedGrid.IndexFromContainer(now) == tile)
+        DependencyObject source         = e.OriginalSource.As<DependencyObject>();
+        DependencyObject focusedElement = focused.As<DependencyObject>();
+        int sourceTileIndex             = PinnedGrid.IndexFromContainer(source);
+        bool down                       = e.Key is VirtualKey.Down or VirtualKey.GamepadDPadDown;
+        if (down && sourceTileIndex >= 0 && PinnedGrid.IndexFromContainer(focusedElement) == sourceTileIndex)
         {
             if (ConversationList.ContainerFromIndex(0) is { } first && first.As<Control>().Focus(FocusState.Keyboard))
             {
@@ -957,10 +940,10 @@ public sealed partial class ChatsView : UserControl
                 }
             }
         }
-        else if (!down && ConversationList.IndexFromContainer(from) == 0 && ConversationList.IndexFromContainer(now) == 0)
+        else if (!down && ConversationList.IndexFromContainer(source) == 0 && ConversationList.IndexFromContainer(focusedElement) == 0)
         {
             int columns = PinnedColumns(PinnedGrid.ActualWidth);
-            if (PinnedGrid.ContainerFromIndex((tiles - 1) / columns * columns) is { } below && below.As<Control>().Focus(FocusState.Keyboard))
+            if (PinnedGrid.ContainerFromIndex((tileCount - 1) / columns * columns) is { } bottomRowTile && bottomRowTile.As<Control>().Focus(FocusState.Keyboard))
             {
                 e.Handled = true;
             }
@@ -993,12 +976,10 @@ public sealed partial class ChatsView : UserControl
         }
     }
 
-    // True when a row of the list has keyboard focus from the arrow keys or Tab. Pointer or programmatic focus does not
-    // count. The view matches the row by its index and reads it through a WinRT cast, not a type test. See
-    // UiHelpers.FindPart.
     private bool IsBrowsingWithKeys() => FocusedItem() is not null;
 
-    // The row or tile with keyboard focus from the arrow keys or Tab. Null when the focus is elsewhere.
+    // The row or tile with keyboard focus. Pointer or programmatic focus does not count. The match goes by index and a
+    // WinRT cast, not a type test. See UiHelpers.FindPart.
     private ConversationRowViewModel? FocusedItem()
     {
         if (XamlRoot is not { } root || FocusManager.GetFocusedElement(root) is not { } focused)
@@ -1038,10 +1019,6 @@ public sealed partial class ChatsView : UserControl
             LoadMoreIfAtBottom();
         }
     }
-
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
 
     // Fades a row from a page in on its composition visual, with the time and ease of a new bubble. Windows can refuse
     // the visual with E_ACCESSDENIED. A throw that escapes into XAML crashes the app, so the row then shows at once.
@@ -1099,7 +1076,6 @@ public sealed partial class ChatsView : UserControl
         return element;
     }
 
-    // The ⋮ or a right-click on the chat header opens the menu of the open chat, with Details.
     private void OnChatMenuRequested(object? sender, (FrameworkElement Target, Windows.Foundation.Point? Position) e)
     {
         if (ViewModel.Chat is { } chat)
@@ -1112,12 +1088,12 @@ public sealed partial class ChatsView : UserControl
     // current state, such as archived or muted. When the ⋮ of a row opens the menu, that ⋮ stays until the menu closes.
     private void ShowConversationMenu(string conversationId, FrameworkElement target, Windows.Foundation.Point? position, ConversationRow? from, bool inHeader = false)
     {
-        if (ViewModel.FindConversation(conversationId) is not { } c || XamlRoot is not { } root)
+        if (ViewModel.FindConversation(conversationId) is not { } conversation || XamlRoot is not { } root)
         {
             return;
         }
 
-        MenuFlyout menu = ConversationMenuFlyout.Build(ConversationMenu.For(c, inHeader), item => RunMenuItem(root, c, item));
+        MenuFlyout menu = ConversationMenuFlyout.Build(ConversationMenu.For(conversation, inHeader), item => RunMenuItem(root, conversation, item));
         if (from is not null)
         {
             from.KeepShown(true);
@@ -1138,16 +1114,16 @@ public sealed partial class ChatsView : UserControl
     // it. An archive, a block or a trash moves the row out of the list. The focus that the menu gave back to the row
     // goes with it. In both cases focus goes back to the list, as Escape does. Focus on the removed row was nowhere:
     // keys did nothing, and UI Automation lost it.
-    private async void RunMenuItem(XamlRoot root, ConversationInfo c, ConversationMenuItem item)
+    private async void RunMenuItem(XamlRoot root, ConversationInfo conversation, ConversationMenuItem item)
     {
-        bool wasOpen = ViewModel.SelectedConversationId == c.Id;
-        await ConversationMenuFlyout.RunAsync(ViewModel, root, c, item, () => ShowDetailsAsync(root, c.Id));
+        bool wasOpen = ViewModel.SelectedConversationId == conversation.Id;
+        await ConversationMenuFlyout.RunAsync(ViewModel, root, conversation, item, () => ShowDetailsAsync(root, conversation.Id));
 
         XamlHost.Dispatcher.TryEnqueue(() =>
         {
-            if ((wasOpen && !ViewModel.IsChatOpen) || FocusIsOnRemovedRow(root, c.Id))
+            if ((wasOpen && !ViewModel.IsChatOpen) || FocusIsOnRemovedRow(root, conversation.Id))
             {
-                FocusItem(c.Id, FocusState.Programmatic);
+                FocusItem(conversation.Id, FocusState.Programmatic);
             }
         });
     }
@@ -1167,16 +1143,16 @@ public sealed partial class ChatsView : UserControl
     // AutomationId Row.{id} that OnContainerContentChanging sets, as BubbleViewAround does. It never uses a type test.
     private bool FocusIsOnRemovedRow(XamlRoot root, string conversationId)
     {
-        if (ConversationList.Items.Concat(PinnedGrid.Items).Any(i => i is ConversationRowViewModel r && r.Id == conversationId)
+        if (ConversationList.Items.Concat(PinnedGrid.Items).Any(item => item is ConversationRowViewModel row && row.Id == conversationId)
             || FocusManager.GetFocusedElement(root) is not { } focused)
         {
             return false;
         }
 
         string rowId = "Row." + conversationId;
-        for (DependencyObject? at = focused.As<DependencyObject>(); at is not null; at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? element = focused.As<DependencyObject>(); element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (AutomationProperties.GetAutomationId(at) == rowId)
+            if (AutomationProperties.GetAutomationId(element) == rowId)
             {
                 return true;
             }
@@ -1189,12 +1165,12 @@ public sealed partial class ChatsView : UserControl
     // the dialog, then asks as the menu does.
     private async Task ShowDetailsAsync(XamlRoot root, string conversationId)
     {
-        if (ViewModel.FindConversation(conversationId) is not { } c)
+        if (ViewModel.FindConversation(conversationId) is not { } conversation)
         {
             return;
         }
 
-        var dialog = new ConversationDetailsDialog(ViewModel, c)
+        var dialog = new ConversationDetailsDialog(ViewModel, conversation)
         {
             XamlRoot       = root,
             RequestedTheme = root.Content.As<FrameworkElement>().ActualTheme,
@@ -1211,24 +1187,18 @@ public sealed partial class ChatsView : UserControl
     // open. It also returns false when the header menu does not offer the item, such as Archive outside the inbox.
     private bool RunOnOpenChat(ConversationMenuItem item)
     {
-        if (!ViewModel.IsChatOpen || ViewModel.Chat is not { } chat || ViewModel.FindConversation(chat.ConversationId) is not { } c
-            || XamlRoot is not { } root || !ConversationMenu.For(c, inHeader: true).Contains(item))
+        if (!ViewModel.IsChatOpen || ViewModel.Chat is not { } chat || ViewModel.FindConversation(chat.ConversationId) is not { } conversation
+            || XamlRoot is not { } root || !ConversationMenu.For(conversation, inHeader: true).Contains(item))
         {
             return false;
         }
 
-        RunMenuItem(root, c, item);
+        RunMenuItem(root, conversation, item);
         return true;
     }
 
-    // A list width that fits: no narrower than its minimum, and no wider than half the view. When half the view is
-    // below the minimum, the minimum wins.
     private static double FitListWidth(double width, double viewWidth) =>
         Math.Clamp(width, MinListPaneWidth, Math.Max(MinListPaneWidth, viewWidth / 2));
-
-    // =========================================================================
-    // KEYBOARD SHORTCUTS
-    // =========================================================================
 
     /// <summary>
     /// Puts the keyboard focus on the tile or row of the open conversation, or on the first one. An arrow key from a
@@ -1242,8 +1212,7 @@ public sealed partial class ChatsView : UserControl
             return false;
         }
 
-        _selectingWithKeys = true;
-        XamlHost.Dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () => _selectingWithKeys = false);
+        MarkSelectingWithKeys();
         return FocusItem(ViewModel.SelectedConversationId, FocusState.Keyboard);
     }
 
@@ -1306,7 +1275,6 @@ public sealed partial class ChatsView : UserControl
             case >= ShortcutCommand.OpenConversation1 and <= ShortcutCommand.OpenConversation9:
                 return ViewModel.TryOpenConversationAt(command - ShortcutCommand.OpenConversation1);
 
-            // The menu items of the open chat: Details, Move to trash and Archive. Move to trash asks first.
             case ShortcutCommand.ShowDetails:
                 return RunOnOpenChat(ConversationMenuItem.Details);
 

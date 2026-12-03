@@ -6,8 +6,7 @@ namespace GMessages.Presentation.Messaging;
 /// Holds the database side: the background save queue, the drop of cached pages, and the saves that the queue runs.
 /// </summary>
 /// <remarks>
-/// This part of <see cref="ChatStore"/> holds the database side. ChatStore.cs holds the other members. The queue
-/// exists because a locked file can block a call.
+/// The queue exists because a locked file can block a call.
 /// </remarks>
 public sealed partial class ChatStore
 {
@@ -36,9 +35,9 @@ public sealed partial class ChatStore
 
             lock (_pagesLock)
             {
-                foreach (string id in _pages.Where(p => !p.Value.Exists(m => m.Id.Length == 0 || m.IsFailed)).Select(p => p.Key).ToList())
+                foreach ((string id, List<ChatMessage> page) in _pages.Where(p => !p.Value.Exists(m => m.Id.Length == 0 || m.IsFailed)).ToList())
                 {
-                    _droppedIds.UnionWith(_pages[id].Where(m => m.Id.Length > 0).Select(m => m.Id));
+                    _droppedIds.UnionWith(page.Select(m => m.Id));
                     _pages.Remove(id);
                 }
             }
@@ -125,23 +124,9 @@ public sealed partial class ChatStore
     }
 
     // Each queued save below does nothing when a Reset came after the store took the generation.
-    private void SaveConversation(Conversation conversation, int generation)
-    {
-        if (_database is null || conversation.ConversationID.Length == 0)
-        {
-            return;
-        }
+    private void SaveConversation(Conversation conversation, int generation) =>
+        SaveIfCurrent(conversation.ConversationID, generation, database => database.SaveConversation(conversation));
 
-        _ = EnqueueAsync(database =>
-        {
-            if (generation == Generation)
-            {
-                database.SaveConversation(conversation);
-            }
-        });
-    }
-
-    // Queues a write to 1 saved conversation, such as a MessageDatabase.UpdateConversation change or its delete.
     private void SaveIfCurrent(string conversationId, int generation, Action<MessageDatabase> write)
     {
         if (_database is null || conversationId.Length == 0)
@@ -160,19 +145,13 @@ public sealed partial class ChatStore
 
     private void SaveMessages(string conversationId, IReadOnlyList<Message> messages, int generation)
     {
-        List<Message> saved = [.. messages.Where(m => m.MessageID.Length > 0)];
-        if (_database is null || conversationId.Length == 0 || saved.Count == 0)
+        List<Message> withIds = [.. messages.Where(m => m.MessageID.Length > 0)];
+        if (withIds.Count == 0)
         {
             return;
         }
 
-        _ = EnqueueAsync(database =>
-        {
-            if (generation == Generation)
-            {
-                database.SaveMessages(conversationId, saved);
-            }
-        });
+        SaveIfCurrent(conversationId, generation, database => database.SaveMessages(conversationId, withIds));
     }
 
     // Keeps the newest encryption line of these messages when it is newer than the known line, and queues its save.
@@ -194,15 +173,9 @@ public sealed partial class ChatStore
                 return;
             }
 
-            _encryption.AddOrUpdate(conversationId, state, (_, old) => state.At > old.At ? state : old);
+            _encryption.AddOrUpdate(conversationId, state, (_, known) => state.At > known.At ? state : known);
         }
 
-        _ = EnqueueAsync(database =>
-        {
-            if (generation == Generation)
-            {
-                database.SaveEncryption(conversationId, state.Encrypted, state.At);
-            }
-        });
+        SaveIfCurrent(conversationId, generation, database => database.SaveEncryption(conversationId, state.Encrypted, state.At));
     }
 }

@@ -67,12 +67,8 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
     private const string ProtobufMime = "application/x-protobuf";
     private const string PbLiteMime   = "application/json+protobuf";
 
-    // This map keeps the last logged cookie line for each set of cookie names. Thus an unchanged response writes no new line.
+    // Key: the sorted cookie names. Value: the last logged names with their expiry attributes.
     private readonly Dictionary<string, string> _loggedCookies = [];
-
-    // =========================================================================
-    // PUBLIC API
-    // =========================================================================
 
     /// <summary>
     /// Sends a POST and returns the raw response. The method retries 5xx answers.
@@ -107,25 +103,25 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
 
         for (int attempt = 1; ; attempt++)
         {
-            // Each attempt gets a new request. After a cancel, no request goes out.
+            // An HttpRequestMessage can go out only 1 time. Thus each attempt builds a new one.
             ct.ThrowIfCancellationRequested();
             using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(bytes) };
             AddRelayHeaders(request, "*/*");
             request.Content.Headers.TryAddWithoutValidation("Content-Type", mime);
             cookies.ApplyTo(request, time.GetUtcNow().ToUnixTimeSeconds());
 
-            HttpResponseMessage res = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            cookies.UpdateFrom(res);
-            LogSetCookies(res, url.AbsolutePath);
+            HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            cookies.UpdateFrom(response);
+            LogSetCookies(response, url.AbsolutePath);
 
-            if (longPoll || (int)res.StatusCode < 500 || attempt >= ServerErrorMaxAttempts)
+            if (longPoll || (int)response.StatusCode < 500 || attempt >= ServerErrorMaxAttempts)
             {
-                return res;
+                return response;
             }
 
             TimeSpan retryIn = attempt * ServerErrorRetryInterval;
-            LogServerErrorRetry(log, (int)res.StatusCode, url.AbsolutePath, attempt, retryIn);
-            res.Dispose();
+            LogServerErrorRetry(log, (int)response.StatusCode, url.AbsolutePath, attempt, retryIn);
+            response.Dispose();
             await Task.Delay(retryIn, time, ct).ConfigureAwait(false);
         }
     }
@@ -152,8 +148,8 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
     public async Task<T> PostTypedAsync<T>(Uri url, IMessage body, GmContentType type, CancellationToken ct)
         where T : IMessage<T>, new()
     {
-        HttpResponseMessage res = await PostAsync(url, body, type, false, ct).ConfigureAwait(false);
-        return await ReadTypedAsync<T>(res, ct).ConfigureAwait(false);
+        HttpResponseMessage response = await PostAsync(url, body, type, false, ct).ConfigureAwait(false);
+        return await ReadTypedAsync<T>(response, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -186,10 +182,10 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
         request.Headers.Remove("origin");
         cookies.ApplyTo(request, time.GetUtcNow().ToUnixTimeSeconds());
 
-        HttpResponseMessage res = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        cookies.UpdateFrom(res);
-        LogSetCookies(res, url.AbsolutePath);
-        return await ReadTypedAsync<T>(res, ct).ConfigureAwait(false);
+        HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        cookies.UpdateFrom(response);
+        LogSetCookies(response, url.AbsolutePath);
+        return await ReadTypedAsync<T>(response, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -233,16 +229,16 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
             }
         }
 
-        using HttpResponseMessage res = await longPollHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        byte[] body = await ReadCappedAsync(res.Content, MaxMediaBodyBytes, ct).ConfigureAwait(false);
-        int status  = (int)res.StatusCode;
+        using HttpResponseMessage response = await longPollHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        byte[] body = await ReadCappedAsync(response.Content, MaxMediaBodyBytes, ct).ConfigureAwait(false);
+        int status  = (int)response.StatusCode;
         if (requireOk ? status != 200 : status is < 200 or >= 300)
         {
             throw new GmRequestException(status, null, body);
         }
 
         var responseHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, IEnumerable<string> values) in res.Headers.Concat(res.Content.Headers))
+        foreach ((string name, IEnumerable<string> values) in response.Headers.Concat(response.Content.Headers))
         {
             responseHeaders[name] = string.Join(",", values);
         }
@@ -280,31 +276,27 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
             request.Headers.TryAddWithoutValidation(name, value);
         }
 
-        using HttpResponseMessage res = await longPollHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        int status                    = (int)res.StatusCode;
+        using HttpResponseMessage response = await longPollHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        int status                         = (int)response.StatusCode;
         if (status is < 200 or >= 300)
         {
-            throw new GmRequestException(status, null, await ReadCappedAsync(res.Content, MaxMediaBodyBytes, ct).ConfigureAwait(false));
+            throw new GmRequestException(status, null, await ReadCappedAsync(response.Content, MaxMediaBodyBytes, ct).ConfigureAwait(false));
         }
 
-        if (res.Content.Headers.ContentLength > MaxMediaStreamBytes)
+        if (response.Content.Headers.ContentLength > MaxMediaStreamBytes)
         {
             throw new InvalidDataException("The response is too large.");
         }
 
-        Stream body = await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        Stream body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var bodyScope = body.ConfigureAwait(false);
         await read(new CappedStream(body, MaxMediaStreamBytes), ct).ConfigureAwait(false);
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
-    // Reads a body and fails when it grows past a limit. Only async reads count; the media stream uses no other.
+    // A stream that fails when the body grows past a limit. It supports only async reads.
     private sealed class CappedStream(Stream inner, long max) : Stream
     {
-        private long _read;
+        private long _totalRead;
 
         public override bool CanRead => true;
 
@@ -314,13 +306,13 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
 
         public override long Length => throw new NotSupportedException();
 
-        public override long Position { get => _read; set => throw new NotSupportedException(); }
+        public override long Position { get => _totalRead; set => throw new NotSupportedException(); }
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            int count = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            _read    += count;
-            return _read > max ? throw new InvalidDataException("The response is too large.") : count;
+            int count   = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            _totalRead += count;
+            return _totalRead > max ? throw new InvalidDataException("The response is too large.") : count;
         }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
@@ -339,9 +331,8 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    // The method reads a body up to a limit. A declared length over the limit fails at once. A streamed body fails
-    // when it crosses the limit. A declared length goes into 1 array of that size, so a big video is in memory only 1 time.
-    // A body shorter than its declared length throws EndOfStreamException.
+    // A declared length goes into 1 array of that size, so a big video is in memory only 1 time. A body shorter than
+    // its declared length throws EndOfStreamException.
     internal static async Task<byte[]> ReadCappedAsync(HttpContent content, long max, CancellationToken ct)
     {
         long? length = content.Headers.ContentLength;
@@ -361,56 +352,45 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
         }
 
         using var buffer = new MemoryStream();
-        byte[] chunk     = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > max)
-            {
-                throw new InvalidDataException("The response is too large.");
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        // A full buffer goes back without a copy. Otherwise ToArray copies the body 1 time.
-        return buffer.TryGetBuffer(out ArraySegment<byte> filled) && filled.Array is { } all && all.Length == filled.Count ? all : buffer.ToArray();
+        using var capped = new CappedStream(stream, max);
+        await capped.CopyToAsync(buffer, ct).ConfigureAwait(false);
+        return buffer.ToArray();
     }
 
-    // This method ports util.BuildRelayHeaders. The caller adds the Content-Type.
-    private static void AddRelayHeaders(HttpRequestMessage req, string accept)
+    // Port of util.BuildRelayHeaders. The caller adds the Content-Type.
+    private static void AddRelayHeaders(HttpRequestMessage request, string accept)
     {
-        HttpRequestHeaders h = req.Headers;
-        h.TryAddWithoutValidation("sec-ch-ua", GmConstants.SecUA);
-        h.TryAddWithoutValidation("x-user-agent", GmConstants.XUserAgent);
-        h.TryAddWithoutValidation("x-goog-api-key", GmConstants.GoogleApiKey);
-        h.TryAddWithoutValidation("sec-ch-ua-mobile", GmConstants.SecUAMobile);
-        h.TryAddWithoutValidation("user-agent", GmConstants.UserAgent);
-        h.TryAddWithoutValidation("sec-ch-ua-platform", "\"" + GmConstants.UAPlatform + "\"");
-        h.TryAddWithoutValidation("accept", accept);
-        h.TryAddWithoutValidation("origin", "https://messages.google.com");
-        h.TryAddWithoutValidation("sec-fetch-site", "cross-site");
-        h.TryAddWithoutValidation("sec-fetch-mode", "cors");
-        h.TryAddWithoutValidation("sec-fetch-dest", "empty");
-        h.TryAddWithoutValidation("referer", "https://messages.google.com/");
-        h.TryAddWithoutValidation("accept-language", "en-US,en;q=0.9");
+        HttpRequestHeaders headers = request.Headers;
+        headers.TryAddWithoutValidation("sec-ch-ua", GmConstants.SecUA);
+        headers.TryAddWithoutValidation("x-user-agent", GmConstants.XUserAgent);
+        headers.TryAddWithoutValidation("x-goog-api-key", GmConstants.GoogleApiKey);
+        headers.TryAddWithoutValidation("sec-ch-ua-mobile", GmConstants.SecUAMobile);
+        headers.TryAddWithoutValidation("user-agent", GmConstants.UserAgent);
+        headers.TryAddWithoutValidation("sec-ch-ua-platform", "\"" + GmConstants.UAPlatform + "\"");
+        headers.TryAddWithoutValidation("accept", accept);
+        headers.TryAddWithoutValidation("origin", "https://messages.google.com");
+        headers.TryAddWithoutValidation("sec-fetch-site", "cross-site");
+        headers.TryAddWithoutValidation("sec-fetch-mode", "cors");
+        headers.TryAddWithoutValidation("sec-fetch-dest", "empty");
+        headers.TryAddWithoutValidation("referer", "https://messages.google.com/");
+        headers.TryAddWithoutValidation("accept-language", "en-US,en;q=0.9");
     }
 
-    // For diagnosis, the method logs the names and expiry times of the cookies that a response sets. It never logs
-    // the values. The log must never make a request fail.
-    private void LogSetCookies(HttpResponseMessage res, string path)
+    // Log the names and expiry times of the cookies that a response sets, never the values. A log failure must never
+    // make a request fail.
+    private void LogSetCookies(HttpResponseMessage response, string path)
     {
         try
         {
-            List<(string Name, string When, string Stamp)> set = ParseSetCookies(res, time.GetUtcNow());
-            if (set.Count == 0)
+            List<(string Name, string When, string Stamp)> setCookies = ParseSetCookies(response, time.GetUtcNow());
+            if (setCookies.Count == 0)
             {
                 return;
             }
 
-            // Only a change goes in the log. The same cookie names with the same expiry attributes write no new line.
-            string nameSet  = string.Join(",", set.Select(c => c.Name).Order(StringComparer.Ordinal));
-            string current  = string.Join(",", set.Select(c => $"{c.Name}|{c.Stamp}").Order(StringComparer.Ordinal));
+            // Log only a change: a new cookie name or a new expiry attribute.
+            string nameSet = string.Join(",", setCookies.Select(c => c.Name).Order(StringComparer.Ordinal));
+            string current = string.Join(",", setCookies.Select(c => $"{c.Name}|{c.Stamp}").Order(StringComparer.Ordinal));
             lock (_loggedCookies)
             {
                 if (_loggedCookies.TryGetValue(nameSet, out string? last) && last == current)
@@ -421,7 +401,7 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
                 _loggedCookies[nameSet] = current;
             }
 
-            string lineText = string.Join(", ", set.Select(c => $"{c.Name} ({c.When})"));
+            string lineText = string.Join(", ", setCookies.Select(c => $"{c.Name} ({c.When})"));
             LogCookiesSet(log, path, lineText);
         }
         catch (Exception ex)
@@ -431,21 +411,20 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
         }
     }
 
-    // The method gets the name, the readable expiry and the raw expiry attribute of each Set-Cookie line. It never
-    // reads a value.
-    private static List<(string Name, string When, string Stamp)> ParseSetCookies(HttpResponseMessage res, DateTimeOffset now)
+    // Get the name, the readable expiry and the raw expiry attribute of each Set-Cookie line. Never read a value.
+    private static List<(string Name, string When, string Stamp)> ParseSetCookies(HttpResponseMessage response, DateTimeOffset now)
     {
-        var set = new List<(string Name, string When, string Stamp)>();
-        if (!res.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? lines))
+        var setCookies = new List<(string Name, string When, string Stamp)>();
+        if (!response.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? lines))
         {
-            return set;
+            return setCookies;
         }
 
         foreach (string line in lines)
         {
             string[] parts = line.Split(';');
-            int eq         = parts[0].IndexOf('=');
-            if (eq <= 0)
+            int equalsAt   = parts[0].IndexOf('=');
+            if (equalsAt <= 0)
             {
                 continue;
             }
@@ -469,13 +448,13 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
                 }
             }
 
-            set.Add((parts[0][..eq].Trim(), when, stamp));
+            setCookies.Add((parts[0][..equalsAt].Trim(), when, stamp));
         }
 
-        return set;
+        return setCookies;
     }
 
-    // The method shows an expiry out of the DateTimeOffset range as unknown and does not throw.
+    // Show an expiry out of the DateTimeOffset range as unknown. Do not throw.
     private static string FormatExpiry(Func<DateTimeOffset> expires)
     {
         try
@@ -488,22 +467,21 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
         }
     }
 
-    // This method ports typedHTTPResponse.
-    private async Task<T> ReadTypedAsync<T>(HttpResponseMessage res, CancellationToken ct)
+    // Port of typedHTTPResponse.
+    private async Task<T> ReadTypedAsync<T>(HttpResponseMessage response, CancellationToken ct)
         where T : IMessage<T>, new()
     {
-        using (res)
+        using (response)
         {
-            byte[] body  = await ReadCappedAsync(res.Content, MaxApiBodyBytes, ct).ConfigureAwait(false);
-            string? mime = res.Content.Headers.ContentType?.MediaType;
-            int status   = (int)res.StatusCode;
+            byte[] body  = await ReadCappedAsync(response.Content, MaxApiBodyBytes, ct).ConfigureAwait(false);
+            string? mime = response.Content.Headers.ContentType?.MediaType;
+            int status   = (int)response.StatusCode;
 
             if (status is >= 200 and < 300)
             {
                 return DecodeBody<T>(body, mime);
             }
 
-            // The exception holds the Google error when the error body decodes.
             ErrorResponse? error = null;
             try
             {
@@ -519,7 +497,7 @@ public sealed partial class GmHttpClient(HttpClient http, HttpClient longPollHtt
         }
     }
 
-    // This method ports decodeProtoResp. It compares the media type without parameters and ignores case.
+    // Port of decodeProtoResp. The media type has no parameters. The compare ignores case.
     private static T DecodeBody<T>(byte[] body, string? mime) where T : IMessage<T>, new()
     {
         if (string.IsNullOrEmpty(mime))

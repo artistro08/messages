@@ -14,6 +14,7 @@ using GMessages.Protocol.Tests.Pairing;
 using GMessages.Protocol.Tests.Session;
 using Google.Protobuf;
 using Microsoft.Extensions.Logging.Abstractions;
+using static GMessages.Protocol.Tests.Fakes.RecordedRequests;
 
 namespace GMessages.Protocol.Tests;
 
@@ -91,9 +92,6 @@ public class GmClientTests
     }
 
     private static void WaitUntil(Func<bool> condition, string what) => Assert.IsTrue(SpinWait.SpinUntil(condition, HangGuard), what);
-
-    private static ActionType ActionOf(RecordedRequest req) =>
-        OutgoingRPCData.Parser.ParseFrom(PbLiteSerializer.Deserialize<OutgoingRPCMessage>(req.Body).Data.MessageData).Action;
 
     private static string Text(IMessage message) => Encoding.UTF8.GetString(PbLiteSerializer.Serialize(message));
 
@@ -355,6 +353,28 @@ public class GmClientTests
         Assert.AreEqual("newest-sid", rig.Store.Load()!.Cookies.Snapshot()["SID"], "waits for a new window");
         await rig.Client.DisposeAsync();
         Assert.AreEqual("final-sid", rig.Store.Load()!.Cookies.Snapshot()["SID"]);
+    }
+
+    /// <summary>
+    /// A save timer callback that runs late, after a newer window opened, does not stop that window or save early.
+    /// </summary>
+    [TestMethod]
+    public async Task LateSaveCallback_DoesNotSaveEarly()
+    {
+        await using Rig rig = CreateRig();
+
+        rig.Auth.Cookies.UpdateFrom(FakeHttpHandler.Response(HttpStatusCode.OK, setCookies: "SID=first; Path=/"));
+        rig.Auth.Cookies.UpdateFrom(FakeHttpHandler.Response(HttpStatusCode.OK, setCookies: "SID=second; Path=/"));
+        (TimerCallback Callback, object? State) firstWindow = rig.Time.Callbacks.Last();
+        rig.Time.Advance(GmClient.SaveDebounce);
+        Assert.AreEqual("second", rig.Store.Load()!.Cookies.Snapshot()["SID"]);
+
+        rig.Auth.Cookies.UpdateFrom(FakeHttpHandler.Response(HttpStatusCode.OK, setCookies: "SID=third; Path=/"));
+        firstWindow.Callback(firstWindow.State);
+        Assert.AreEqual("second", rig.Store.Load()!.Cookies.Snapshot()["SID"], "the late callback saved early");
+
+        rig.Time.Advance(GmClient.SaveDebounce);
+        Assert.AreEqual("third", rig.Store.Load()!.Cookies.Snapshot()["SID"], "the new window still saves");
     }
 
     /// <summary>

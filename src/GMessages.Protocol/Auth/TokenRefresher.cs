@@ -64,7 +64,6 @@ public sealed partial class TokenRefresher(GmHttpClient http, AuthData auth, GmE
             return;
         }
 
-        // The signed text is "{id}:{micros}".
         string requestId  = Guid.NewGuid().ToString();
         long timestamp    = now.ToUnixTimeMilliseconds() * 1000;
         byte[] signature  = auth.RefreshKey.SignSha256Der(Encoding.UTF8.GetBytes(requestId + ":" + timestamp.ToString(CultureInfo.InvariantCulture)));
@@ -89,10 +88,10 @@ public sealed partial class TokenRefresher(GmHttpClient http, AuthData auth, GmE
         TokenData token;
         try
         {
-            RegisterRefreshResponse res = await http.PostTypedAsync<RegisterRefreshResponse>(endpoints.RegisterRefresh, payload, GmContentType.PbLite, ct).ConfigureAwait(false);
+            RegisterRefreshResponse response = await http.PostTypedAsync<RegisterRefreshResponse>(endpoints.RegisterRefresh, payload, GmContentType.PbLite, ct).ConfigureAwait(false);
 
             // Go checks the token for nil. This port checks for Length > 0 instead, as in other places.
-            if (res.TokenData is not { TachyonAuthToken.Length: > 0 } data)
+            if (response.TokenData is not { TachyonAuthToken.Length: > 0 } data)
             {
                 throw new InvalidDataException("No tachyon auth token in refresh response.");
             }
@@ -101,8 +100,8 @@ public sealed partial class TokenRefresher(GmHttpClient http, AuthData auth, GmE
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // For diagnosis, the log tells the failure type and the HTTP status. The status is 0 when no response arrived.
-            int status = ex is GmRequestException req ? req.StatusCode : 0;
+            // The status is 0 when no response arrived.
+            int status = ex is GmRequestException requestError ? requestError.StatusCode : 0;
             string errorType = ex.GetType().Name;
             LogRefreshFailed(log, errorType, status);
             throw;
@@ -118,9 +117,7 @@ public sealed partial class TokenRefresher(GmHttpClient http, AuthData auth, GmE
     /// Stores a token with its expiry and TTL on an account.
     /// </summary>
     /// <remarks>
-    /// Ported from <c>updateTachyonAuthToken</c>. A TTL of 0 means 24 hours. The method is static, so the sign-in can
-    /// store its first token without a refresher. It stores the token, expiry and TTL as 1 <see cref="TachyonToken"/>
-    /// in 1 write, so they never tear.
+    /// A TTL of 0 means 24 hours. The method is static, so the sign-in can store its first token without a refresher.
     /// </remarks>
     /// <param name="auth">The account to update.</param>
     /// <param name="data">The token and its TTL in microseconds.</param>
@@ -140,24 +137,23 @@ public sealed partial class TokenRefresher(GmHttpClient http, AuthData auth, GmE
     /// Tells whether a refresh error means that the session is gone permanently.
     /// </summary>
     /// <remarks>
-    /// Ported from <c>isFatalRefreshError</c>. HTTP 401, 403 and 404 are fatal. The Google "invalid credentials" and
-    /// "entity not found" errors are fatal with any status. The method matches them on type and message, as Go
-    /// <c>RequestError.Is</c> does. All other errors can clear on a retry, also network errors and 5xx. The method
-    /// also checks the inner exceptions, in place of the Go error wrapping.
+    /// HTTP 401, 403 and 404 are fatal. The Google "invalid credentials" and "entity not found" errors are fatal with
+    /// any status, as Go <c>RequestError.Is</c> matches them. All other errors can clear on a retry. The method also
+    /// checks the inner exceptions, in place of the Go error wrapping.
     /// </remarks>
-    /// <param name="e">The error from <see cref="RefreshIfNeededAsync"/>.</param>
+    /// <param name="exception">The error from <see cref="RefreshIfNeededAsync"/>.</param>
     /// <returns>True when a retry cannot help.</returns>
-    public static bool IsFatal(Exception e)
+    public static bool IsFatal(Exception exception)
     {
-        for (Exception? current = e; current is not null; current = current.InnerException)
+        for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            if (current is not GmRequestException req)
+            if (current is not GmRequestException requestError)
             {
                 continue;
             }
 
-            bool knownError = req.Error is { Type: 16, Message: InvalidCredentialsMessage } or { Type: 5, Message: EntityNotFoundMessage };
-            if (knownError || req.StatusCode is 401 or 403 or 404)
+            bool knownError = requestError.Error is { Type: 16, Message: InvalidCredentialsMessage } or { Type: 5, Message: EntityNotFoundMessage };
+            if (knownError || requestError.StatusCode is 401 or 403 or 404)
             {
                 return true;
             }

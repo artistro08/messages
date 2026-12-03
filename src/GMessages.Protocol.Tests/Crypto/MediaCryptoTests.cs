@@ -25,8 +25,7 @@ public class MediaCryptoTests
         return bytes;
     }
 
-    // The method encrypts 1 chunk by hand, as the Go encryptChunk does.
-    private static byte[] HandChunk(AesGcm gcm, ReadOnlySpan<byte> plain, uint index, bool last)
+    private static byte[] EncryptChunkLikeGo(AesGcm gcm, ReadOnlySpan<byte> plain, uint index, bool last)
     {
         byte[] aad = new byte[5];
         aad[0]     = last ? (byte)1 : (byte)0;
@@ -47,14 +46,14 @@ public class MediaCryptoTests
         byte[] key = MediaCrypto.GenerateKey();
         Assert.AreEqual(32, key.Length);
 
-        foreach (int n in new[] { 0, 1, PlainChunk - 1, PlainChunk, PlainChunk + 1, 100000, 3 * PlainChunk })
+        foreach (int size in new[] { 0, 1, PlainChunk - 1, PlainChunk, PlainChunk + 1, 100000, 3 * PlainChunk })
         {
-            byte[] plain     = RandomBytes(n);
+            byte[] plain     = RandomBytes(size);
             byte[] encrypted = MediaCrypto.Encrypt(plain, key);
-            int chunks       = (n + PlainChunk - 1) / PlainChunk;
+            int chunks       = (size + PlainChunk - 1) / PlainChunk;
 
-            Assert.AreEqual(2 + n + (28 * chunks), encrypted.Length, $"size {n}");
-            CollectionAssert.AreEqual(plain, MediaCrypto.Decrypt(encrypted, key), $"size {n}");
+            Assert.AreEqual(2 + size + (28 * chunks), encrypted.Length, $"size {size}");
+            CollectionAssert.AreEqual(plain, MediaCrypto.Decrypt(encrypted, key), $"size {size}");
         }
     }
 
@@ -67,13 +66,13 @@ public class MediaCryptoTests
     {
         byte[] key = MediaCrypto.GenerateKey();
 
-        foreach (int n in new[] { 0, 1, PlainChunk - 1, PlainChunk, PlainChunk + 1, 100000, 3 * PlainChunk })
+        foreach (int size in new[] { 0, 1, PlainChunk - 1, PlainChunk, PlainChunk + 1, 100000, 3 * PlainChunk })
         {
-            byte[] encrypted = MediaCrypto.Encrypt(RandomBytes(n), key);
+            byte[] encrypted = MediaCrypto.Encrypt(RandomBytes(size), key);
             using var output = new MemoryStream();
             await MediaCrypto.DecryptAsync(new MemoryStream(encrypted), output, key, CancellationToken.None);
 
-            CollectionAssert.AreEqual(MediaCrypto.Decrypt(encrypted, key), output.ToArray(), $"size {n}");
+            CollectionAssert.AreEqual(MediaCrypto.Decrypt(encrypted, key), output.ToArray(), $"size {size}");
         }
 
         byte[] changed = MediaCrypto.Encrypt(RandomBytes(PlainChunk + 1), key);
@@ -92,9 +91,9 @@ public class MediaCryptoTests
         using var gcm = new AesGcm(key, 16);
 
         byte[] file = [0, 15,
-            .. HandChunk(gcm, plain.AsSpan(0, PlainChunk), 0, false),
-            .. HandChunk(gcm, plain.AsSpan(PlainChunk, PlainChunk), 1, false),
-            .. HandChunk(gcm, plain.AsSpan(2 * PlainChunk), 2, true)];
+            .. EncryptChunkLikeGo(gcm, plain.AsSpan(0, PlainChunk), 0, false),
+            .. EncryptChunkLikeGo(gcm, plain.AsSpan(PlainChunk, PlainChunk), 1, false),
+            .. EncryptChunkLikeGo(gcm, plain.AsSpan(2 * PlainChunk), 2, true)];
 
         CollectionAssert.AreEqual(plain, MediaCrypto.Decrypt(file, key));
     }
@@ -110,9 +109,9 @@ public class MediaCryptoTests
         byte[] plain = RandomBytes(2 * PlainChunk);
         using var gcm = new AesGcm(key, 16);
 
-        byte[] last = HandChunk(gcm, plain.AsSpan(PlainChunk), 1, true);
+        byte[] last = EncryptChunkLikeGo(gcm, plain.AsSpan(PlainChunk), 1, true);
         byte[] file = [0, 15,
-            .. HandChunk(gcm, plain.AsSpan(0, PlainChunk), 0, false),
+            .. EncryptChunkLikeGo(gcm, plain.AsSpan(0, PlainChunk), 0, false),
             .. last];
 
         Assert.HasCount(MediaCrypto.OutgoingRawChunkSize, last);
@@ -135,7 +134,7 @@ public class MediaCryptoTests
         // The header 10 gives a 1 KiB chunk size.
         byte[] plain = RandomBytes(1500);
         using var gcm = new AesGcm(key, 16);
-        byte[] small = [0, 10, .. HandChunk(gcm, plain.AsSpan(0, 1024 - 28), 0, false), .. HandChunk(gcm, plain.AsSpan(1024 - 28), 1, true)];
+        byte[] small = [0, 10, .. EncryptChunkLikeGo(gcm, plain.AsSpan(0, 1024 - 28), 0, false), .. EncryptChunkLikeGo(gcm, plain.AsSpan(1024 - 28), 1, true)];
         CollectionAssert.AreEqual(plain, MediaCrypto.Decrypt(small, key));
 
         byte[] tooLarge  = [.. encrypted];
@@ -181,9 +180,9 @@ public class MediaCryptoTests
     {
         byte[] key       = MediaCrypto.GenerateKey();
         byte[] encrypted = MediaCrypto.Encrypt(RandomBytes((2 * PlainChunk) + 5), key);
-        int raw          = MediaCrypto.OutgoingRawChunkSize;
+        int rawChunk     = MediaCrypto.OutgoingRawChunkSize;
 
-        byte[] swapped = [.. encrypted.AsSpan(0, 2), .. encrypted.AsSpan(2 + raw, raw), .. encrypted.AsSpan(2, raw), .. encrypted.AsSpan(2 + (2 * raw))];
+        byte[] swapped = [.. encrypted.AsSpan(0, 2), .. encrypted.AsSpan(2 + rawChunk, rawChunk), .. encrypted.AsSpan(2, rawChunk), .. encrypted.AsSpan(2 + (2 * rawChunk))];
 
         Assert.ThrowsExactly<AuthenticationTagMismatchException>(() => MediaCrypto.Decrypt(swapped, key));
     }
@@ -196,10 +195,10 @@ public class MediaCryptoTests
     {
         byte[] key       = MediaCrypto.GenerateKey();
         byte[] encrypted = MediaCrypto.Encrypt(RandomBytes(PlainChunk + 100), key);
-        int raw          = MediaCrypto.OutgoingRawChunkSize;
+        int rawChunk     = MediaCrypto.OutgoingRawChunkSize;
 
         Assert.ThrowsExactly<AuthenticationTagMismatchException>(() => MediaCrypto.Decrypt(encrypted.AsSpan(0, encrypted.Length - 1), key));
-        Assert.ThrowsExactly<AuthenticationTagMismatchException>(() => MediaCrypto.Decrypt(encrypted.AsSpan(0, 2 + raw), key));
-        Assert.ThrowsExactly<CryptographicException>(() => MediaCrypto.Decrypt(encrypted.AsSpan(0, 2 + raw + 20), key));
+        Assert.ThrowsExactly<AuthenticationTagMismatchException>(() => MediaCrypto.Decrypt(encrypted.AsSpan(0, 2 + rawChunk), key));
+        Assert.ThrowsExactly<CryptographicException>(() => MediaCrypto.Decrypt(encrypted.AsSpan(0, 2 + rawChunk + 20), key));
     }
 }

@@ -33,7 +33,7 @@ public sealed class ConversationRowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Creates the row from a conversation.
     /// </summary>
-    /// <param name="c">The conversation.</param>
+    /// <param name="conversation">The conversation.</param>
     /// <param name="now">The current time, for the list time.</param>
     /// <param name="unreadTexts">
     /// The texts of the live unread messages from <see cref="ChatStore.LiveUnreadTexts"/>, or null for none.
@@ -41,12 +41,12 @@ public sealed class ConversationRowViewModel : INotifyPropertyChanged
     /// <param name="draft">
     /// The line of the unsent draft from <see cref="ChatFormat.DraftLine"/>, or empty for none.
     /// </param>
-    public ConversationRowViewModel(ConversationInfo c, DateTimeOffset now, IReadOnlyList<string>? unreadTexts = null, string draft = "")
+    public ConversationRowViewModel(ConversationInfo conversation, DateTimeOffset now, IReadOnlyList<string>? unreadTexts = null, string draft = "")
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
-        Id = c.Id;
-        Fill(c, now, unreadTexts ?? [], draft);
+        Id = conversation.Id;
+        Fill(conversation, now, unreadTexts ?? [], draft);
     }
 
     /// <inheritdoc />
@@ -140,7 +140,7 @@ public sealed class ConversationRowViewModel : INotifyPropertyChanged
     /// <summary>
     /// Copies new conversation details into the row.
     /// </summary>
-    /// <param name="c">The conversation.</param>
+    /// <param name="conversation">The conversation.</param>
     /// <param name="now">The current time, for the list time.</param>
     /// <param name="unreadTexts">
     /// The texts of the live unread messages from <see cref="ChatStore.LiveUnreadTexts"/>, or null for none.
@@ -148,11 +148,11 @@ public sealed class ConversationRowViewModel : INotifyPropertyChanged
     /// <param name="draft">
     /// The line of the unsent draft from <see cref="ChatFormat.DraftLine"/>, or empty for none.
     /// </param>
-    public void Update(ConversationInfo c, DateTimeOffset now, IReadOnlyList<string>? unreadTexts = null, string draft = "")
+    public void Update(ConversationInfo conversation, DateTimeOffset now, IReadOnlyList<string>? unreadTexts = null, string draft = "")
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
-        Fill(c, now, unreadTexts ?? [], draft);
+        Fill(conversation, now, unreadTexts ?? [], draft);
         PropertyChanged?.Invoke(this, AllChanged);
     }
 
@@ -164,9 +164,9 @@ public sealed class ConversationRowViewModel : INotifyPropertyChanged
     /// <returns>True the first time that a new row from a page shows.</returns>
     public bool TakeFadeIn()
     {
-        bool fade = _pagedAt != 0 && Environment.TickCount64 - _pagedAt <= FadeWindowMs;
-        _pagedAt  = 0;
-        return fade;
+        bool fadesIn = _pagedAt != 0 && Environment.TickCount64 - _pagedAt <= FadeWindowMs;
+        _pagedAt     = 0;
+        return fadesIn;
     }
 
     /// <summary>
@@ -213,26 +213,25 @@ public sealed class ConversationRowViewModel : INotifyPropertyChanged
     /// <returns>The name.</returns>
     public override string ToString() => IsUnread ? $"{Name}, Unread" : Name;
 
-    private void Fill(ConversationInfo c, DateTimeOffset now, IReadOnlyList<string> unreadTexts, string draft)
+    private void Fill(ConversationInfo conversation, DateTimeOffset now, IReadOnlyList<string> unreadTexts, string draft)
     {
-        Name            = c.Name;
+        Name            = conversation.Name;
         IsDraft         = draft.Length > 0;
-        Snippet         = IsDraft ? ChatFormat.WithColorEmoji(ChatCopy.DraftPrefix + draft) : ChatFormat.Snippet(c);
-        Time            = ChatFormat.ListTime(c.LastMessageTime, now, CultureInfo.CurrentCulture);
-        IsUnread        = c.Unread;
-        _badge          = ChatFormat.UnreadBadge(c.Unread, unreadTexts.Count, c.Snippet);
-        CardText        = ChatFormat.Snippet(c);
+        CardText        = ChatFormat.Snippet(conversation);
+        Snippet         = IsDraft ? ChatFormat.WithColorEmoji(ChatCopy.DraftPrefix + draft) : CardText;
+        Time            = ChatFormat.ListTime(conversation.LastMessageTime, now, CultureInfo.CurrentCulture);
+        IsUnread        = conversation.Unread;
+        _badge          = ChatFormat.UnreadBadge(conversation.Unread, unreadTexts.Count, conversation.Snippet);
         UnreadCount     = Math.Max(1, unreadTexts.Count).ToString(CultureInfo.CurrentCulture);
-        HasUnreadList   = c.Unread && unreadTexts.Count > 1;
+        HasUnreadList   = conversation.Unread && unreadTexts.Count > 1;
         string body     = HasUnreadList ? string.Join('\n', unreadTexts.TakeLast(MaxHoverLines).Select(ChatFormat.WithColorEmoji)) : Snippet;
         HoverText       = body.Length > 0 ? Name + "\n" + body : Name;
-        IsPinned        = c.Pinned;
-        IsMuted         = c.IsMuted;
-        LastMessageTime = c.LastMessageTime;
-        CardTime        = ChatFormat.AgoTime(c.LastMessageTime, now, CultureInfo.CurrentCulture);
+        IsPinned        = conversation.Pinned;
+        IsMuted         = conversation.IsMuted;
+        LastMessageTime = conversation.LastMessageTime;
+        CardTime        = ChatFormat.AgoTime(conversation.LastMessageTime, now, CultureInfo.CurrentCulture);
 
-        // By ruling R12, a group stacks 2 people in the avatar, as the chat header does.
-        AvatarParts avatar = AvatarParts.Of(c);
+        AvatarParts avatar = AvatarParts.Of(conversation);
         Initial            = avatar.Initial;
         AvatarColor        = avatar.Color;
         PhotoId            = avatar.PhotoId;
