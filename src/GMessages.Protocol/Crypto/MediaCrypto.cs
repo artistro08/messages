@@ -37,7 +37,6 @@ public static class MediaCrypto
     /// <summary>
     /// Creates a new random media key.
     /// </summary>
-    /// <remarks>Ported from the Go <c>crypto.GenerateKey(32)</c> call in <c>UploadMedia</c>.</remarks>
     /// <returns>32 random bytes.</returns>
     public static byte[] GenerateKey() => RandomNumberGenerator.GetBytes(KeySize);
 

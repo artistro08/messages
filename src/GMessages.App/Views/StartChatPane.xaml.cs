@@ -40,6 +40,9 @@ public sealed partial class StartChatPane : UserControl
     /// <summary>Gets the text of Go for bindings.</summary>
     public static string GoText => ChatCopy.StartChatGo;
 
+    /// <summary>Gets the screen reader name of the search box for bindings.</summary>
+    public static string QueryText => ChatCopy.StartChatQuery;
+
     /// <summary>Gets or sets the state of the pane, or null while the pane is closed.</summary>
     public StartChatViewModel? StartChat
     {
@@ -54,9 +57,9 @@ public sealed partial class StartChatPane : UserControl
     public bool FocusQuery() => QueryBox.Focus(FocusState.Keyboard);
 
     // An open of the pane shows the new lists and puts the cursor in the search box.
-    private static void OnStartChatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnStartChatChanged(DependencyObject owner, DependencyPropertyChangedEventArgs e)
     {
-        var pane  = (StartChatPane)d;
+        var pane  = (StartChatPane)owner;
         var start = (StartChatViewModel?)e.NewValue;
 
         BindableList.Show(pane.ContactList, start?.Results);

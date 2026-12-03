@@ -1,3 +1,4 @@
+using System.Globalization;
 using GMessages.App.Media;
 using GMessages.App.Views.Controls;
 using GMessages.Presentation.Main;
@@ -173,8 +174,7 @@ public sealed partial class ChatPane
         }
     }
 
-    // Pause stops the recorder, and Resume restarts it into the same file. The time and the waveform hold still during
-    // a pause, so the time counts only recorded time.
+    // Resume records into the same file. The time counts only recorded time.
     private void OnPauseRecordingClick(object sender, RoutedEventArgs e)
     {
         if (_recorder is not { } recorder || Chat is not { } chat)
@@ -200,7 +200,6 @@ public sealed partial class ChatPane
         }
     }
 
-    // While paused, Pause becomes Resume with a play glyph, to record more.
     private void ShowPaused(bool paused)
     {
         string name                = paused ? ChatCopy.Resume : ChatCopy.Pause;
@@ -209,7 +208,6 @@ public sealed partial class ChatPane
         ToolTipService.SetToolTip(PauseRecordingButton, name);
     }
 
-    // Cancel recording releases the file of the recorder and deletes it.
     private void OnCancelRecordingClick(object sender, RoutedEventArgs e)
     {
         DropRecorder();
@@ -235,7 +233,6 @@ public sealed partial class ChatPane
         _recordPath = string.Empty;
     }
 
-    // Shows the recorded time in whole seconds without the pauses, and the newest input level.
     private void ShowRecording()
     {
         if (_recorder is not { } recorder)
@@ -247,19 +244,15 @@ public sealed partial class ChatPane
         float level      = recorder.TakeLevel();
         RecordTimer.Text = VoiceWave.LengthText(TimeSpan.FromSeconds(seconds));
         RecordBars.Push(level);
+        TestHooks.NoteState("record-level", level.ToString("0.000", CultureInfo.InvariantCulture));
 
-        // A test run notes the newest bar, so a test sees the waveform move.
-        TestHooks.NoteState("record-level", level.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
-
-        // A test run notes how far the bars strayed from the center line. Only a test run measures it, because the
-        // measure walks every bar.
+        // Only a test run measures the drift, because the measure walks every bar.
         if (TestHooks.BlockLaunches)
         {
-            TestHooks.NoteState("record-drift", RecordBars.CenterDrift().ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
+            TestHooks.NoteState("record-drift", RecordBars.CenterDrift().ToString("0.000", CultureInfo.InvariantCulture));
         }
     }
 
-    // The preview chip plays or pauses, and a click on its waveform seeks.
     private void OnPreviewPlayClick(object sender, RoutedEventArgs e) => RequestPreview(null);
 
     private void OnPreviewSeekRequested(object? sender, double share) => RequestPreview(share);
@@ -274,14 +267,12 @@ public sealed partial class ChatPane
         OnVoiceRequested(this, new VoiceRequest(PreviewKey, voice.Audio, wave.Length, seekTo, ShowPreviewPlaying));
     }
 
-    // The remove button of the preview chip drops the recording and its file.
     private void OnPreviewRemoveClick(object sender, RoutedEventArgs e)
     {
         Chat?.Voice.Cancel();
         DraftBox.Focus(FocusState.Programmatic);
     }
 
-    // While the preview plays, Play becomes Pause and the waveform fills to the played part.
     private void ShowPreviewPlaying(bool playing, double share)
     {
         string name        = playing ? ChatCopy.Pause : ChatCopy.Play;

@@ -78,13 +78,13 @@ public class GmClientMessagingTests
     {
         Assert.IsTrue(SpinWait.SpinUntil(() => rig.RequestCount > index, HangGuard), $"request {index} was not sent");
 
-        RecordedRequest req;
+        RecordedRequest request;
         lock (rig.Handler.Requests)
         {
-            req = rig.Handler.Requests.Where(r => r.Url.EndsWith("/SendMessage", StringComparison.Ordinal)).ElementAt(index);
+            request = rig.Handler.Requests.Where(r => r.Url.EndsWith("/SendMessage", StringComparison.Ordinal)).ElementAt(index);
         }
 
-        OutgoingRPCMessage message = PbLiteSerializer.Deserialize<OutgoingRPCMessage>(req.Body);
+        OutgoingRPCMessage message = PbLiteSerializer.Deserialize<OutgoingRPCMessage>(request.Body);
         OutgoingRPCData data       = OutgoingRPCData.Parser.ParseFrom(message.Data.MessageData);
         return new Sent(message, data, rig.Auth.RequestCrypto.Decrypt(data.EncryptedProtoData.Span));
     }

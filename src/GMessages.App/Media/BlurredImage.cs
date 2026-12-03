@@ -92,6 +92,7 @@ internal static class BlurredImage
             using var output      = new InMemoryRandomAccessStream();
             BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
             encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)width, (uint)height, 96, 96, pixels);
+
             // The grow keeps the shape. A thin strip can be 1 pixel on its short side here, so its long side sets the
             // grow instead.
             double grow                               = Math.Min(OutShortSide / (double)Math.Min(width, height), OutShortSide * MaxAspect / (double)Math.Max(width, height));
@@ -122,29 +123,29 @@ internal static class BlurredImage
         int span   = (Radius * 2) + 1;
         int[] line = new int[length * 4];
 
-        for (int l = 0; l < lines; l++)
+        for (int lineIndex = 0; lineIndex < lines; lineIndex++)
         {
-            int start = horizontal ? l * width * 4 : l * 4;
+            int start = horizontal ? lineIndex * width * 4 : lineIndex * 4;
             for (int i = 0; i < length; i++)
             {
-                for (int c = 0; c < 4; c++)
+                for (int channel = 0; channel < 4; channel++)
                 {
-                    line[(i * 4) + c] = pixels[start + (i * step) + c];
+                    line[(i * 4) + channel] = pixels[start + (i * step) + channel];
                 }
             }
 
-            for (int c = 0; c < 4; c++)
+            for (int channel = 0; channel < 4; channel++)
             {
                 int sum = 0;
-                for (int k = -Radius; k <= Radius; k++)
+                for (int offset = -Radius; offset <= Radius; offset++)
                 {
-                    sum += line[(Math.Clamp(k, 0, length - 1) * 4) + c];
+                    sum += line[(Math.Clamp(offset, 0, length - 1) * 4) + channel];
                 }
 
                 for (int i = 0; i < length; i++)
                 {
-                    pixels[start + (i * step) + c] = (byte)(sum / span);
-                    sum += line[(Math.Min(i + Radius + 1, length - 1) * 4) + c] - line[(Math.Max(i - Radius, 0) * 4) + c];
+                    pixels[start + (i * step) + channel] = (byte)(sum / span);
+                    sum += line[(Math.Min(i + Radius + 1, length - 1) * 4) + channel] - line[(Math.Max(i - Radius, 0) * 4) + channel];
                 }
             }
         }

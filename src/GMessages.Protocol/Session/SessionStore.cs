@@ -67,21 +67,21 @@ public sealed partial class SessionStore(string filePath, ILogger? logger = null
             CryptographicOperations.ZeroMemory(json);
         }
 
-        string? dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
-        if (!string.IsNullOrEmpty(dir))
+        string? directory = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (!string.IsNullOrEmpty(directory))
         {
-            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(directory);
         }
 
         // ponytail: the store expects 1 writer. GmClient lets only 1 save run at a time.
-        string tmp = filePath + ".tmp";
-        using (FileStream fs = new(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        string tempPath = filePath + ".tmp";
+        using (FileStream stream = new(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            fs.Write(encrypted);
-            fs.Flush(true);
+            stream.Write(encrypted);
+            stream.Flush(true);
         }
 
-        File.Move(tmp, filePath, overwrite: true);
+        File.Move(tempPath, filePath, overwrite: true);
     }
 
     /// <summary>
@@ -104,36 +104,36 @@ public sealed partial class SessionStore(string filePath, ILogger? logger = null
         byte[]? json = null;
         try
         {
-            json          = ProtectedData.Unprotect(File.ReadAllBytes(filePath), null, DataProtectionScope.CurrentUser);
-            SessionFile f = JsonSerializer.Deserialize(json, SessionJsonContext.Default.SessionFile)
-                            ?? throw new InvalidDataException("Empty session.");
+            json             = ProtectedData.Unprotect(File.ReadAllBytes(filePath), null, DataProtectionScope.CurrentUser);
+            SessionFile file = JsonSerializer.Deserialize(json, SessionJsonContext.Default.SessionFile)
+                               ?? throw new InvalidDataException("Empty session.");
 
-            if (f.AesKey is null || f.HmacKey is null || f.RefreshD is null || f.RefreshX is null || f.RefreshY is null)
+            if (file.AesKey is null || file.HmacKey is null || file.RefreshD is null || file.RefreshX is null || file.RefreshY is null)
             {
                 throw new InvalidDataException("Missing keys.");
             }
 
-            if (f.AesKey.Length != 32 || f.HmacKey.Length != 32)
+            if (file.AesKey.Length != 32 || file.HmacKey.Length != 32)
             {
                 throw new InvalidDataException("Bad key length.");
             }
 
             AuthData data = new()
             {
-                RequestCrypto    = new AesCtrHelper(f.AesKey, f.HmacKey),
-                RefreshKey       = RefreshKey.FromJwk(f.RefreshD, f.RefreshX, f.RefreshY),
-                Browser          = f.Browser is null ? null : Device.Parser.ParseFrom(f.Browser),
-                Mobile           = f.Mobile is null ? null : Device.Parser.ParseFrom(f.Mobile),
-                Tachyon          = new TachyonToken(f.TachyonToken is { Length: > 0 } token ? token : null, f.TachyonExpiry, f.TachyonTtlMicros),
-                WebEncryptionKey = f.WebEncryptionKey,
-                SessionId        = f.SessionId,
-                DestRegId        = f.DestRegId,
-                DestPhoneId      = f.DestPhoneId,
-                PairingId        = f.PairingId,
+                RequestCrypto    = new AesCtrHelper(file.AesKey, file.HmacKey),
+                RefreshKey       = RefreshKey.FromJwk(file.RefreshD, file.RefreshX, file.RefreshY),
+                Browser          = file.Browser is null ? null : Device.Parser.ParseFrom(file.Browser),
+                Mobile           = file.Mobile is null ? null : Device.Parser.ParseFrom(file.Mobile),
+                Tachyon          = new TachyonToken(file.TachyonToken is { Length: > 0 } token ? token : null, file.TachyonExpiry, file.TachyonTtlMicros),
+                WebEncryptionKey = file.WebEncryptionKey,
+                SessionId        = file.SessionId,
+                DestRegId        = file.DestRegId,
+                DestPhoneId      = file.DestPhoneId,
+                PairingId        = file.PairingId,
             };
-            if (f.Cookies is not null)
+            if (file.Cookies is not null)
             {
-                data.Cookies.Set(f.Cookies);
+                data.Cookies.Set(file.Cookies);
             }
 
             return data;
@@ -160,7 +160,7 @@ public sealed partial class SessionStore(string filePath, ILogger? logger = null
     /// <summary>
     /// Deletes the session file and any leftover temp file.
     /// </summary>
-    /// <remarks>The unpair uses it. A missing file is not an error.</remarks>
+    /// <remarks>A missing file is not an error.</remarks>
     /// <exception cref="IOException">The file is in use.</exception>
     /// <exception cref="UnauthorizedAccessException">The file cannot be deleted.</exception>
     public void Delete()

@@ -307,8 +307,8 @@ public sealed partial class MessageBubble
 
             // The corners come from the bubble itself, not from the bound corners. The bound corners can still show the
             // state before a change. A box that is not laid out yet gets its clip later from SizeChanged.
-            CornerRadius r = PhotoCorners(bubble.FromMe, bubble.IsFirstInGroup, bubble.IsLastInGroup, bubble.HasBodyText, bubble.HasQuote);
-            if (!_photoAnimated || !ClipRounded(visual, PhotoFullCanvas, r))
+            CornerRadius corners = PhotoCorners(bubble.FromMe, bubble.IsFirstInGroup, bubble.IsLastInGroup, bubble.HasBodyText, bubble.HasQuote);
+            if (!_photoAnimated || !ClipRounded(visual, PhotoFullCanvas, corners))
             {
                 visual.Clip = null;
             }
@@ -316,7 +316,7 @@ public sealed partial class MessageBubble
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Square corners are better than a crash. The next size change tries again.
-            AppLog.MediaFailed(App.ShellLog, "clip", Bubble?.Id ?? string.Empty, ex.GetType().Name);
+            AppLog.MediaFailed(App.ShellLog, "clip", bubble.Id, ex.GetType().Name);
         }
     }
 
@@ -332,13 +332,13 @@ public sealed partial class MessageBubble
             return false;
         }
 
-        float most  = Math.Min(width, height) / 2;
-        visual.Clip = visual.Compositor.CreateRectangleClip(
+        float maxRadius = Math.Min(width, height) / 2;
+        visual.Clip     = visual.Compositor.CreateRectangleClip(
             0, 0, width, height,
-            Corner(corners.TopLeft, most), Corner(corners.TopRight, most), Corner(corners.BottomRight, most), Corner(corners.BottomLeft, most));
+            Corner(corners.TopLeft), Corner(corners.TopRight), Corner(corners.BottomRight), Corner(corners.BottomLeft));
         return true;
 
-        static Vector2 Corner(double radius, float most) => new(Math.Min((float)radius, most));
+        Vector2 Corner(double radius) => new(Math.Min((float)radius, maxRadius));
     }
 
     // Follows the position of the moving GIF on show, so that it pauses off screen. Null means no GIF. The list does
@@ -385,9 +385,8 @@ public sealed partial class MessageBubble
         }
     }
 
-    // Returns true when no part of the bubble is in the effective viewport.
-    private bool OutOfSight(Windows.Foundation.Rect seen) =>
-        seen.Width <= 0 || seen.Height <= 0 || seen.Bottom <= 0 || seen.Top >= ActualHeight || seen.Right <= 0 || seen.Left >= ActualWidth;
+    private bool OutOfSight(Windows.Foundation.Rect viewport) =>
+        viewport.Width <= 0 || viewport.Height <= 0 || viewport.Bottom <= 0 || viewport.Top >= ActualHeight || viewport.Right <= 0 || viewport.Left >= ActualWidth;
 
     private void ShowPhotoFailed()
     {
@@ -414,10 +413,9 @@ public sealed partial class MessageBubble
     // Shows the note over the photo for a wait or a failure, or no note. The ring turns during the wait.
     private void ShowPhotoNote(string? text, MediaNote note)
     {
-        bool busy                = note == MediaNote.Pending;
         PhotoNote.Text           = text ?? string.Empty;
         PhotoNoteBack.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-        PhotoNoteRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        PhotoNoteRing.Visibility = note == MediaNote.Pending ? Visibility.Visible : Visibility.Collapsed;
         TestHooks.ShowState(Photo, StateOf(note));
     }
 

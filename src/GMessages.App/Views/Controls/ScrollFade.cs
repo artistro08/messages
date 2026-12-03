@@ -86,15 +86,13 @@ internal sealed class ScrollFade
         mask.Source = _compositor.CreateSurfaceBrush(_surface);
         mask.Mask   = gradient;
 
-        // The sprite shows the copy in place of the content.
-        _sprite       = _compositor.CreateSpriteVisual();
+        _sprite      = _compositor.CreateSpriteVisual();
         _sprite.Brush = mask;
         ElementCompositionPreview.SetElementChildVisual(layer, _sprite);
         contentVisual.Opacity = 0;
 
         Resize();
 
-        // A scroll, a resize and a change of the content size update the fade.
         _scroller.ViewChanged += (_, _) => Apply(true);
         _content.SizeChanged  += (_, _) => Resize();
         _scroller.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => Apply(true));
@@ -124,9 +122,9 @@ internal sealed class ScrollFade
 
         // The layer is the empty layer of the template directly above the content and below the scroll bars. Without
         // that layer, the scroller itself is the layer.
-        int at = parent.Children.IndexOf(content);
-        UIElement layer = at + 1 < parent.Children.Count && VisualTreeHelper.GetChildrenCount(parent.Children[at + 1]) == 0
-            ? parent.Children[at + 1]
+        int layerIndex = parent.Children.IndexOf(content) + 1;
+        UIElement layer = layerIndex < parent.Children.Count && VisualTreeHelper.GetChildrenCount(parent.Children[layerIndex]) == 0
+            ? parent.Children[layerIndex]
             : scroller;
 
         return new ScrollFade(scroller, content, layer, bottomAlways);
@@ -147,11 +145,11 @@ internal sealed class ScrollFade
     private void Resize()
     {
         Vector2 size = _content.ActualSize;
-        Point at     = _content.TransformToVisual(_layer).TransformPoint(default);
+        Point offset = _content.TransformToVisual(_layer).TransformPoint(default);
 
         _surface.SourceSize = size;
         _sprite.Size        = size;
-        _sprite.Offset      = new Vector3((float)at.X, (float)at.Y, 0);
+        _sprite.Offset      = new Vector3((float)offset.X, (float)offset.Y, 0);
 
         float top    = size.Y > 0 ? Math.Min(0.5f, (float)ScrollEdges.FadeHeight / size.Y) : 0;
         float bottom = size.Y > 0 ? Math.Min(0.5f, (float)_bottomFade / size.Y) : 0;
@@ -170,17 +168,17 @@ internal sealed class ScrollFade
         if (top != _topFaded || !animate)
         {
             _topFaded = top;
-            Set(_topEdge, top, animate);
+            SetEdgeFaded(_topEdge, top, animate);
         }
 
         if (bottom != _bottomFaded || !animate)
         {
             _bottomFaded = bottom;
-            Set(_bottomEdge, bottom, animate);
+            SetEdgeFaded(_bottomEdge, bottom, animate);
         }
     }
 
-    private void Set(CompositionColorGradientStop stop, bool faded, bool animate)
+    private void SetEdgeFaded(CompositionColorGradientStop stop, bool faded, bool animate)
     {
         Color color = faded ? Clear : Shown;
         if (!animate)

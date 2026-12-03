@@ -85,7 +85,7 @@ public sealed partial class PhotoViewer : UserControl
 
     // The widest decode of a photo in physical pixels, so that a 30000 px photo cannot exhaust the memory. Past the
     // zoom in the second field, the photo decodes again at its own width.
-    private const int MaxDecodeWidth  = 8192;
+    private const int MaxDecodeWidth   = 8192;
     private const float FullDecodeZoom = 2;
 
     // An open grows the photo out of its bubble on the decelerate curve of Fluent. A close shrinks it back faster on
@@ -401,9 +401,9 @@ public sealed partial class PhotoViewer : UserControl
         // The player of the bubble continues from where this player stopped.
         Action<TimeSpan, bool>? closed = _videoClosed;
         _videoClosed                   = null;
-        if (closed is not null && _closedAt is { } at)
+        if (closed is not null && _closedAt is { } closedAt)
         {
-            closed(at.Position, at.Playing);
+            closed(closedAt.Position, closedAt.Playing);
         }
 
         _closedAt = null;
@@ -453,10 +453,6 @@ public sealed partial class PhotoViewer : UserControl
             IsOpenChanged?.Invoke(this, EventArgs.Empty);
         }
     }
-
-    // =========================================================================
-    // GROW AND SHRINK
-    // =========================================================================
 
     // The photo or video is in, so the stage shows. It grows from the place, size and crop of the bubble into its own.
     // See Morph. Without the bubble, or with animations off, it only shows. The task ends when the growth ends.
@@ -590,12 +586,12 @@ public sealed partial class PhotoViewer : UserControl
         float cropWidth   = (float)bubble.Width / scale;
         float cropHeight  = (float)bubble.Height / scale;
         float stageWidth  = (float)Stage.ActualWidth;
-        float stageHigh   = (float)Stage.ActualHeight;
+        float stageHeight = (float)Stage.ActualHeight;
         var insets        = new Vector4(
             Math.Max(0, middle.X - (cropWidth / 2)),
             Math.Max(0, middle.Y - (cropHeight / 2)),
             Math.Max(0, stageWidth - (middle.X + (cropWidth / 2))),
-            Math.Max(0, stageHigh - (middle.Y + (cropHeight / 2))));
+            Math.Max(0, stageHeight - (middle.Y + (cropHeight / 2))));
 
         ElementCompositionPreview.SetIsTranslationEnabled(Stage, true);
         visual.CenterPoint = new Vector3(middle, 0);
@@ -671,7 +667,6 @@ public sealed partial class PhotoViewer : UserControl
     private CubicBezierEasingFunction Accelerate() =>
         ElementCompositionPreview.GetElementVisual(Stage).Compositor.CreateCubicBezierEasingFunction(new Vector2(0.7f, 0), new Vector2(1, 0.5f));
 
-    // Stops the video of the viewer and releases its player and bytes.
     private void StopVideo()
     {
         _poster = null;
@@ -685,10 +680,6 @@ public sealed partial class PhotoViewer : UserControl
         VideoHost.Children.Clear();
         video.Dispose();
     }
-
-    // =========================================================================
-    // TOOLBAR
-    // =========================================================================
 
     private void OnSaveAsClick(object sender, RoutedEventArgs e)
     {
@@ -727,10 +718,6 @@ public sealed partial class PhotoViewer : UserControl
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close(animate: true);
-
-    // =========================================================================
-    // ZOOM
-    // =========================================================================
 
     // Sizes the player to the picture of the video, fitted in its host. Thus its bar spans the picture as in the
     // bubble, not the empty bands beside it. The owner asked for this in Plan 11. Until the size of the video is known,
@@ -772,8 +759,8 @@ public sealed partial class PhotoViewer : UserControl
             return;
         }
 
-        Point at = e.GetPosition(PhotoImage);
-        Zoomer.ChangeView((at.X * 2) - (Zoomer.ViewportWidth / 2), (at.Y * 2) - (Zoomer.ViewportHeight / 2), 2);
+        Point pointer = e.GetPosition(PhotoImage);
+        Zoomer.ChangeView((pointer.X * 2) - (Zoomer.ViewportWidth / 2), (pointer.Y * 2) - (Zoomer.ViewportHeight / 2), 2);
     }
 
     // A click beside the photo closes the viewer. A click on the photo does not, because its double-click zooms.
@@ -827,7 +814,7 @@ public sealed partial class PhotoViewer : UserControl
         _decodedWidth = full;
         try
         {
-            byte[] bytes                = await media.GetAsync(part, thumbnail: false, CancellationToken.None);
+            byte[] bytes                  = await media.GetAsync(part, thumbnail: false, CancellationToken.None);
             (ImageSource? image, _, _, _) = await Avatar.ToFittedImageAsync(bytes, (_, _) => full, DecodePixelType.Physical);
             if (image is not null && ReferenceEquals(part, _part) && !_closing)
             {

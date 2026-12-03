@@ -254,7 +254,6 @@
             TextTrimming="CharacterEllipsis"
             TextWrapping="NoWrap" />
 
-        <!-- The content fills the row up to the caption buttons. -->
         <ContentPresenter
             x:Name="ContentHost"
             Grid.Column="6"

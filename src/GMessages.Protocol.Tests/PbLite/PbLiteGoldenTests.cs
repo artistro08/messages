@@ -22,9 +22,9 @@ public class PbLiteGoldenTests
     /// </summary>
     public static IEnumerable<object[]> EncodeCases()
     {
-        foreach (var c in Golden.Load("pblite").GetProperty("encode").EnumerateArray())
+        foreach (var testCase in Golden.Load("pblite").GetProperty("encode").EnumerateArray())
         {
-            yield return [c.GetProperty("type").GetString()!, Golden.Hex(c.GetProperty("binaryHex")), c.GetProperty("pblite").GetString()!];
+            yield return [testCase.GetProperty("type").GetString()!, Golden.Hex(testCase.GetProperty("binaryHex")), testCase.GetProperty("pblite").GetString()!];
         }
     }
 
@@ -33,9 +33,9 @@ public class PbLiteGoldenTests
     /// </summary>
     public static IEnumerable<object[]> DecodeCases()
     {
-        foreach (var c in Golden.Load("pblite").GetProperty("decode").EnumerateArray())
+        foreach (var testCase in Golden.Load("pblite").GetProperty("decode").EnumerateArray())
         {
-            yield return [c.GetProperty("type").GetString()!, c.GetProperty("input").GetString()!, Golden.Hex(c.GetProperty("binaryHex"))];
+            yield return [testCase.GetProperty("type").GetString()!, testCase.GetProperty("input").GetString()!, Golden.Hex(testCase.GetProperty("binaryHex"))];
         }
     }
 

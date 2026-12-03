@@ -102,10 +102,7 @@ public sealed class VoiceDraft : INotifyPropertyChanged
         {
             File.Delete(path);
         }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }

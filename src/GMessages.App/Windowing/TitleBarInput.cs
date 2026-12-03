@@ -211,7 +211,6 @@ internal sealed unsafe class TitleBarInput : IDisposable
         return DefWindowProcW(_hwnd, msg, wParam, lParam);
     }
 
-    // Maps a screen point to a caption button, the top resize edge or the caption.
     private nint HitTest(int screenX, int screenY)
     {
         var point = new POINT { X = screenX, Y = screenY };
@@ -232,7 +231,6 @@ internal sealed unsafe class TitleBarInput : IDisposable
             return HTMINBUTTON;
         }
 
-        // The top edge resizes, except when the window is maximized.
         if (!IsZoomed(_parent))
         {
             uint dpi    = GetDpiForWindow(_parent);
@@ -253,7 +251,6 @@ internal sealed unsafe class TitleBarInput : IDisposable
 
     private static bool IsCaptionButton(int hit) => hit is HTMINBUTTON or HTMAXBUTTON or HTCLOSE;
 
-    // Tells the title bar only when the hovered or the pressed button changes.
     private void SetCaptionState(int hovered, int pressed)
     {
         if (hovered == _hovered && pressed == _reportedPressed)

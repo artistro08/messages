@@ -73,4 +73,47 @@ public sealed class UnreadBadgeTests
 
         Assert.AreEqual("0", string.Join(",", shown));
     }
+
+    /// <summary>
+    /// An old callback that runs after Clear and a new Update does not stop the new timer or count early.
+    /// </summary>
+    [TestMethod]
+    public void StaleCallback_AfterClearAndUpdate_IsIgnored()
+    {
+        var time        = new ManualTimeProvider();
+        var shown       = new List<int>();
+        using var badge = new UnreadBadge(() => [Conv("a")], shown.Add, time);
+
+        badge.Update();
+        badge.Clear();
+        badge.Update();
+        time.Callbacks[0](null);
+        Assert.AreEqual("0", string.Join(",", shown));
+
+        time.Callbacks[1](null);
+        Assert.AreEqual("0,1", string.Join(",", shown));
+    }
+
+    // Keeps each timer callback so a test can run a callback after its timer is disposed, as a running callback does.
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public List<TimerCallback> Callbacks { get; } = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Callbacks.Add(callback);
+            return new NoTimer();
+        }
+
+        private sealed class NoTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
 }

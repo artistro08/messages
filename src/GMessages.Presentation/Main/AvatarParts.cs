@@ -25,23 +25,29 @@ internal readonly record struct AvatarParts(string Initial, uint Color, string P
     /// <summary>
     /// Gives the color of the letter circle of a person. Their name above group bubbles has the same color.
     /// </summary>
-    /// <param name="p">The person, or null when unknown.</param>
+    /// <param name="participant">The person, or null when unknown.</param>
     /// <returns>The color as opaque ARGB, or the fallback gray when the phone gives none.</returns>
-    public static uint ColorOf(ParticipantInfo? p) => ChatFormat.ColorFromHex(p?.AvatarHexColor ?? string.Empty, FallbackColor);
+    public static uint ColorOf(ParticipantInfo? participant) =>
+        ChatFormat.ColorFromHex(participant?.AvatarHexColor ?? string.Empty, FallbackColor);
 
     /// <summary>
     /// Computes the avatar of a conversation.
     /// </summary>
-    /// <param name="c">The conversation.</param>
+    /// <param name="conversation">The conversation.</param>
     /// <returns>The parts of the avatar.</returns>
-    public static AvatarParts Of(ConversationInfo c)
+    public static AvatarParts Of(ConversationInfo conversation)
     {
-        List<ParticipantInfo> others = [.. c.Participants.Where(p => !p.IsMe).Take(2)];
+        List<ParticipantInfo> others = [.. conversation.Participants.Where(participant => !participant.IsMe).Take(2)];
 
-        // A one-on-one chat, or a group with nobody else, shows the conversation itself.
-        if (!c.IsGroup || others.Count == 0)
+        if (!conversation.IsGroup || others.Count == 0)
         {
-            return new AvatarParts(ChatFormat.Initial(c.Name), ChatFormat.ColorFromHex(c.AvatarHexColor, FallbackColor), others.FirstOrDefault()?.Id ?? string.Empty, string.Empty, 0, string.Empty);
+            return new AvatarParts(
+                ChatFormat.Initial(conversation.Name),
+                ChatFormat.ColorFromHex(conversation.AvatarHexColor, FallbackColor),
+                others.FirstOrDefault()?.Id ?? string.Empty,
+                string.Empty,
+                0,
+                string.Empty);
         }
 
         ParticipantInfo front   = others[0];

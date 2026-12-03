@@ -50,13 +50,6 @@ public static class MicrophoneAccess
     /// </param>
     /// <param name="after">The access check after the request. The method ignores it when it did not ask.</param>
     /// <returns><see langword="true"/> to record, <see langword="false"/> to show the settings dialog.</returns>
-    public static bool CanRecord(MicrophoneAccessStatus before, int activateResult, MicrophoneAccessStatus after)
-    {
-        if (!ShouldAsk(before))
-        {
-            return true;
-        }
-
-        return activateResult == 0 || after == MicrophoneAccessStatus.Allowed;
-    }
+    public static bool CanRecord(MicrophoneAccessStatus before, int activateResult, MicrophoneAccessStatus after) =>
+        !ShouldAsk(before) || activateResult == 0 || after == MicrophoneAccessStatus.Allowed;
 }

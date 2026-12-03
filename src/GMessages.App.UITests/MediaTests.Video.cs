@@ -88,6 +88,30 @@ public sealed partial class MediaTests
     }
 
     /// <summary>
+    /// A second video that plays while the first still downloads removes the Downloading note of the first.
+    /// </summary>
+    [TestMethod]
+    public async Task Video_SecondPlayDuringDownload_ClearsTheFirstNote()
+    {
+        await OpenMediaChatAsync();
+        Message second = PushVideo();
+        App.Find("Video.Play." + second.MessageID);
+
+        // The frame of a video can download the whole file, so the delay starts before the first video arrives.
+        Server.MediaDownloadDelay    = TimeSpan.FromSeconds(60);
+        Message first                = PushVideo();
+        AutomationElement firstFrame = App.Find("Bubble.Video." + first.MessageID);
+        App.Find("Video.Play." + first.MessageID).Patterns.Invoke.Pattern.Invoke();
+        WaitForStatus(firstFrame, "Downloading");
+
+        Server.MediaDownloadDelay = TimeSpan.Zero;
+        App.Find("Video.Play." + second.MessageID).Patterns.Invoke.Pattern.Invoke();
+        WaitForStatus(App.Find("Video.Player." + second.MessageID), "Playing");
+        Wait.Until(() => string.IsNullOrEmpty(firstFrame.Properties.ItemStatus.ValueOrDefault), AppDriver.DefaultTimeout,
+            () => $"The first video still shows '{firstFrame.Properties.ItemStatus.ValueOrDefault}'.");
+    }
+
+    /// <summary>
     /// A click on the frame opens the video in the viewer, and it plays. The viewer has Open in default app in place
     /// of Open in Photos. Escape stops the video and closes the viewer. The chat stays open, and focus returns to the
     /// frame.
@@ -207,7 +231,7 @@ public sealed partial class MediaTests
         using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(box);
         System.Drawing.Color middle = capture.Bitmap.GetPixel(box.Width / 2, box.Height / 2);
         System.Drawing.Color corner = capture.Bitmap.GetPixel(box.Width - 2, box.Height - 2);
-        System.Drawing.Color beside = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(box.Right + 8, box.Bottom - 2, 1, 1)).Bitmap.GetPixel(0, 0);
+        System.Drawing.Color beside = PixelAt(box.Right + 8, box.Bottom - 2);
         Assert.IsTrue(Math.Max(Math.Abs(middle.R - corner.R), Math.Max(Math.Abs(middle.G - corner.G), Math.Abs(middle.B - corner.B))) > 60,
             $"The video's middle ({middle}) looks like its corner ({corner}): no frames drawn.");
         Assert.IsTrue(Math.Abs(corner.R - beside.R) + Math.Abs(corner.G - beside.G) + Math.Abs(corner.B - beside.B) < 30,

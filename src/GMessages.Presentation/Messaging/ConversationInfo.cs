@@ -82,32 +82,32 @@ public sealed record ConversationInfo(
     /// <remarks>
     /// The timestamps of the phone are in microseconds, as <c>time.UnixMicro</c> in the Go connector reads them.
     /// </remarks>
-    /// <param name="c">The protocol conversation.</param>
+    /// <param name="conversation">The protocol conversation.</param>
     /// <returns>The slim record.</returns>
-    public static ConversationInfo From(Conversation c)
+    public static ConversationInfo From(Conversation conversation)
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
         return new ConversationInfo(
-            c.ConversationID,
-            c.Name,
-            c.IsGroupChat,
-            c.Status,
-            c.Unread,
-            c.Pinned,
-            DateTimeOffset.FromUnixTimeMilliseconds(c.LastMessageTimestamp / 1000),
-            c.LatestMessage?.DisplayContent ?? string.Empty,
-            c.LatestMessage?.FromMe == 1,
-            c.AvatarHexColor,
-            [.. c.Participants.Select(ParticipantInfo.From)],
-            c.DefaultOutgoingID,
-            c.LatestMessageID)
+            conversation.ConversationID,
+            conversation.Name,
+            conversation.IsGroupChat,
+            conversation.Status,
+            conversation.Unread,
+            conversation.Pinned,
+            DateTimeOffset.FromUnixTimeMilliseconds(conversation.LastMessageTimestamp / 1000),
+            conversation.LatestMessage?.DisplayContent ?? string.Empty,
+            conversation.LatestMessage?.FromMe == 1,
+            conversation.AvatarHexColor,
+            [.. conversation.Participants.Select(ParticipantInfo.From)],
+            conversation.DefaultOutgoingID,
+            conversation.LatestMessageID)
         {
-            IsRcs               = c.Type == ConversationType.Rcs,
-            IsEncrypted         = c.EncryptionState?.Encrypted,
-            SnippetSender       = c.LatestMessage?.DisplayName ?? string.Empty,
-            IsMuted             = MutedOf(c),
-            LatestMessageStatus = c.LatestMessage?.LatestMessageStatus?.Status ?? MessageStatusType.StatusUnknown,
+            IsRcs               = conversation.Type == ConversationType.Rcs,
+            IsEncrypted         = conversation.EncryptionState?.Encrypted,
+            SnippetSender       = conversation.LatestMessage?.DisplayName ?? string.Empty,
+            IsMuted             = MutedOf(conversation),
+            LatestMessageStatus = conversation.LatestMessage?.LatestMessageStatus?.Status ?? MessageStatusType.StatusUnknown,
         };
     }
 
@@ -118,15 +118,16 @@ public sealed record ConversationInfo(
     /// The flag is field 7 of the conversation, which LibGM does not name. In the Plan 5 probe, the phone set it to 1
     /// on mute. The phone dropped it on unmute.
     /// </remarks>
-    /// <param name="c">The protocol conversation.</param>
+    /// <param name="conversation">The protocol conversation.</param>
     /// <returns>True when the conversation is muted.</returns>
-    internal static bool MutedOf(Conversation c) => c.Muted == ConversationMuteStatus.Mute;
+    internal static bool MutedOf(Conversation conversation) => conversation.Muted == ConversationMuteStatus.Mute;
 
     /// <summary>
     /// Finds a participant by ID.
     /// </summary>
+    /// <param name="id">The participant ID.</param>
     /// <returns>The participant, or null when the participant is not in this conversation.</returns>
-    public ParticipantInfo? FindParticipant(string id) => Participants.FirstOrDefault(p => p.Id == id);
+    public ParticipantInfo? FindParticipant(string id) => Participants.FirstOrDefault(participant => participant.Id == id);
 
     /// <summary>
     /// Tells whether a participant ID is the owner: the default outgoing ID, or a participant marked as the owner.

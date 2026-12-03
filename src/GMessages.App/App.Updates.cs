@@ -33,9 +33,6 @@ public sealed partial class App
     private Updater? _updater;
     private DispatcherQueueTimer? _updateTimer;
 
-    /// <summary>
-    /// Makes the updater and starts the timed checks.
-    /// </summary>
     private void StartUpdates(DispatcherQueue dispatcher)
     {
         string architecture = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
@@ -89,9 +86,12 @@ public sealed partial class App
             return;
         }
 
-        // Install (msiexec asks for admin itself, so this PowerShell stays a normal user), then start the app again
+        // msiexec asks for admin itself, so this PowerShell stays a normal user. A single quote in a path (as in a user
+        // name like O'Brien) must double, or the PowerShell string ends early.
         string relaunch = silent ? $" -ArgumentList '{RegistryStartupService.StartupArgument}'" : "";
-        string script   = $"Start-Process msiexec.exe -ArgumentList '/i \"{msi}\" /passive' -Wait; Start-Process '{Environment.ProcessPath}'{relaunch}";
+        string msiPath  = msi.Replace("'", "''", StringComparison.Ordinal);
+        string? appPath = Environment.ProcessPath?.Replace("'", "''", StringComparison.Ordinal);
+        string script   = $"Start-Process msiexec.exe -ArgumentList '/i \"{msiPath}\" /passive' -Wait; Start-Process '{appPath}'{relaunch}";
         string encoded  = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
         try
         {
@@ -110,7 +110,6 @@ public sealed partial class App
         Quit();
     }
 
-    // The tray menu shows the install item only while an update waits.
     private void OnUpdaterChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Updater.IsAvailable))

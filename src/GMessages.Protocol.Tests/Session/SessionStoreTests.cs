@@ -157,8 +157,8 @@ public class SessionStoreTests
     [TestMethod]
     public void Load_WrongKeyLength_ReturnsNull()
     {
-        string b = Convert.ToBase64String(new byte[16]);
-        WriteProtected($"{{\"aesKey\":\"{b}\",\"hmacKey\":\"{b}\",\"refreshD\":\"{b}\",\"refreshX\":\"{b}\",\"refreshY\":\"{b}\"}}");
+        string shortKey = Convert.ToBase64String(new byte[16]);
+        WriteProtected($"{{\"aesKey\":\"{shortKey}\",\"hmacKey\":\"{shortKey}\",\"refreshD\":\"{shortKey}\",\"refreshX\":\"{shortKey}\",\"refreshY\":\"{shortKey}\"}}");
 
         Assert.IsNull(new SessionStore(FilePath).Load());
     }
@@ -176,26 +176,26 @@ public class SessionStoreTests
     [TestMethod]
     public void SaveThenLoad_EmptyCookieMap_StaysEmpty()
     {
-        AuthData a = AuthData.CreateNew();
-        a.Cookies.Set(new Dictionary<string, string>());
+        AuthData saved = AuthData.CreateNew();
+        saved.Cookies.Set(new Dictionary<string, string>());
         SessionStore store = new(FilePath);
 
-        store.Save(a);
-        AuthData? b = store.Load();
+        store.Save(saved);
+        AuthData? loaded = store.Load();
 
-        Assert.IsTrue(b!.Cookies.HasCookies);
-        Assert.AreEqual(0, b.Cookies.Snapshot().Count);
+        Assert.IsTrue(loaded!.Cookies.HasCookies);
+        Assert.AreEqual(0, loaded.Cookies.Snapshot().Count);
     }
 
     /// <summary>The largest DestPhoneId survives a round trip.</summary>
     [TestMethod]
     public void SaveThenLoad_MaxDestPhoneId_Survives()
     {
-        AuthData a = AuthData.CreateNew();
-        a.DestPhoneId = ulong.MaxValue;
+        AuthData saved    = AuthData.CreateNew();
+        saved.DestPhoneId = ulong.MaxValue;
         SessionStore store = new(FilePath);
 
-        store.Save(a);
+        store.Save(saved);
 
         Assert.AreEqual(ulong.MaxValue, store.Load()!.DestPhoneId);
     }

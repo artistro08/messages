@@ -12,6 +12,7 @@ using GMessages.Protocol.Tests.Fakes;
 using GMessages.Protocol.Tests.Session;
 using Google.Protobuf;
 using Microsoft.Extensions.Logging.Abstractions;
+using static GMessages.Protocol.Tests.Fakes.RecordedRequests;
 
 namespace GMessages.Protocol.Tests.Pairing;
 
@@ -109,9 +110,6 @@ public class GaiaPairingTests
         });
     }
 
-    private static ActionType ActionOf(RecordedRequest req) =>
-        OutgoingRPCData.Parser.ParseFrom(PbLiteSerializer.Deserialize<OutgoingRPCMessage>(req.Body).Data.MessageData).Action;
-
     private static Rig CreateRig(AuthData? auth = null)
     {
         auth ??= AuthDataGoldenTests.BuildGolden();
@@ -155,13 +153,13 @@ public class GaiaPairingTests
     internal static byte[] ServerInit(int verificationVersion, int keyDerivationVersion)
     {
         using var server = System.Security.Cryptography.ECDiffieHellman.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
-        var q            = server.ExportParameters(false).Q;
+        var publicPoint  = server.ExportParameters(false).Q;
         var init         = new Ukey2ServerInit
         {
             Version         = 1,
             Random          = ByteString.CopyFrom(new byte[32]),
             HandshakeCipher = Ukey2HandshakeCipher.P256Sha512,
-            PublicKey       = new GenericPublicKey { Type = PublicKeyType.EcP256, EcP256PublicKey = new EcP256PublicKey { X = ByteString.CopyFrom([0, .. q.X!]), Y = ByteString.CopyFrom([0, .. q.Y!]) } },
+            PublicKey       = new GenericPublicKey { Type = PublicKeyType.EcP256, EcP256PublicKey = new EcP256PublicKey { X = ByteString.CopyFrom([0, .. publicPoint.X!]), Y = ByteString.CopyFrom([0, .. publicPoint.Y!]) } },
         };
         var message = new Ukey2Message { MessageType = Ukey2Message.Types.Type.ServerInit, MessageData = init.ToByteString() };
         return new GaiaPairingResponseContainer

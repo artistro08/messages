@@ -33,10 +33,6 @@ namespace GMessages.App;
 /// </remarks>
 public sealed partial class App : Application, IDisposable
 {
-    // =========================================================================
-    // TRAY ICON GUIDS
-    // =========================================================================
-
     // Each GUID is a fixed identity, so Windows keeps the place of the icon on the taskbar across updates. Windows
     // binds a GUID to a single exe location. The old MSIX install had its own GUID (2C8CFFE0-...), never reused. UI
     // test runs have a second GUID, so they never change the icon of a real install.
@@ -162,9 +158,9 @@ public sealed partial class App : Application, IDisposable
         _logger      = _logProvider.CreateLogger("GMessages.App");
         ShellLog     = _logger;
         AppLog.Started(_logger, AppInfo.DisplayName, AppInfo.Version, Program.IsTestRun);
-        if (TestHooks.Endpoints is { } fake)
+        if (TestHooks.Endpoints is { } fakeEndpoints)
         {
-            var baseUrl = fake.MessagesBase.ToString();
+            string baseUrl = fakeEndpoints.MessagesBase.ToString();
             AppLog.TestEndpoint(_logger, baseUrl, paths.DataFolder);
         }
 
@@ -178,11 +174,11 @@ public sealed partial class App : Application, IDisposable
         // The controller raises every event on the UI thread. Debug test hooks can point it at a local fake server.
         // Release always uses the production servers.
         var endpoints = TestHooks.Endpoints ?? GmEndpoints.Production;
-        _connection   = new ConnectionController(paths, endpoints, TimeProvider.System, new SingleProviderLoggerFactory(_logProvider), a => dispatcher.TryEnqueue(() => a()));
+        _connection   = new ConnectionController(paths, endpoints, TimeProvider.System, new SingleProviderLoggerFactory(_logProvider), action => dispatcher.TryEnqueue(() => action()));
         _connection.StateChanged += (_, _) => OnConnectionStateChanged();
 
-        // Decrypted files for other apps go to Temp\Media under
-        // the data folder. The app deletes the files of the last run now.
+        // Decrypted files for other apps go to Temp\Media under the data folder. The app deletes the files of the last
+        // run now.
         var connection                    = _connection;
         Func<IMessagingClient?> messaging = () => connection.Client;
         string mediaFolder                = Path.Combine(paths.DataFolder, "Temp", "Media");
@@ -194,8 +190,7 @@ public sealed partial class App : Application, IDisposable
         // holds the single message database of this data folder, and the media cache.
         _store = new ChatStore(connection, messaging, _logProvider.CreateLogger("GMessages.Chat"), new MessageDatabase(paths.MessagesDatabase, _logProvider.CreateLogger("GMessages.Database")), media: _media);
 
-        // The app shows a toast for each new message, also while the main window is closed.
-        var store      = _store;
+        var store     = _store;
         _notifications = new NotificationService(store, _settings, new AvatarCache(store, paths.AvatarsFolder), () => _mainWindow?.ViewModel, dispatcher, _logProvider.CreateLogger("GMessages.Notifications"));
         _notifications.OpenConversationRequested += (_, id) => OpenConversation(id);
         store.MessageArrived                     += (_, e) =>
@@ -206,8 +201,7 @@ public sealed partial class App : Application, IDisposable
         };
         _notifications.Register();
 
-        // The taskbar badge counts the unread main-view chats again on each conversation change.
-        var taskbarBadge           = new TaskbarBadge(dispatcher, _logProvider.CreateLogger("GMessages.Badge"));
+        var taskbarBadge          = new TaskbarBadge(dispatcher, _logProvider.CreateLogger("GMessages.Badge"));
         _taskbarBadge              = taskbarBadge;
         var badge                  = new UnreadBadge(store.CachedConversations, taskbarBadge.Show, TimeProvider.System);
         _badge                     = badge;
@@ -252,7 +246,7 @@ public sealed partial class App : Application, IDisposable
         _networkDebounce                         = dispatcher.CreateTimer();
         _networkDebounce.Interval                = TimeSpan.FromSeconds(3);
         _networkDebounce.IsRepeating             = false;
-        _networkDebounce.Tick                   += (_, _) => RunOnUi("network", c => c.ReconnectAsync());
+        _networkDebounce.Tick                   += (_, _) => RunOnUi("network", controller => controller.ReconnectAsync());
         PowerManager.SystemSuspendStatusChanged += OnSystemSuspendStatusChanged;
         NetworkInformation.NetworkStatusChanged += OnNetworkStatusChanged;
 
@@ -296,10 +290,6 @@ public sealed partial class App : Application, IDisposable
         AppLog.UnhandledError(_logger, ex.GetType().Name, ex.HResult, handled, ExceptionText.StackFrames(ex));
         return handled;
     }
-
-    // =========================================================================
-    // CONNECTION AND PAIRING
-    // =========================================================================
 
     // Loads the saved session. Without a live session, the main window opens on pairing. The start-up always ends, so
     // the tray always responds. When StartAsync throws, the start-up ends in pairing. An open request held during the
@@ -376,10 +366,6 @@ public sealed partial class App : Application, IDisposable
         SelectPendingConversation();
     }
 
-    // =========================================================================
-    // NOTIFICATIONS
-    // =========================================================================
-
     // Sends the toast reply that started the app when the state is Connected. After 30 s without a connection, the
     // reply gets the failure toast.
     private void HandleLaunchNotification(bool timedOut)
@@ -410,7 +396,6 @@ public sealed partial class App : Application, IDisposable
         QuitUnlessInBackground();
     }
 
-    // Quits when the run in background setting is off and no window is open.
     private void QuitUnlessInBackground()
     {
         if (_settings?.RunInBackground != false || _mainWindow is not null)
@@ -441,10 +426,6 @@ public sealed partial class App : Application, IDisposable
         _pendingConversationId = null;
         window.SelectConversation(id);
     }
-
-    // =========================================================================
-    // MAIN WINDOW
-    // =========================================================================
 
     // Handles an open request from the launch, the tray icon, the menu, a second launch or a toast click. Without a
     // paired phone, the window opens on pairing.
@@ -590,14 +571,14 @@ public sealed partial class App : Application, IDisposable
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         if (NeedsPairing() && !window.IsPairing)
         {
-            var pairing = new PairingViewModel(connection, a => dispatcher.TryEnqueue(() => a()));
+            var pairing = new PairingViewModel(connection, action => dispatcher.TryEnqueue(() => action()));
             window.ShowPairing(new PairingPage(pairing, TestHooks.Endpoints ?? GmEndpoints.Production, _logger));
         }
         else if (!NeedsPairing() && window.ViewModel is null)
         {
             // The list and the last open chat show at once from the store, then refresh quietly. Only an inbox chat
             // opens again. A chat from Spam & Blocked, or a chat that left the inbox, stays closed.
-            window.ShowChats(new MainViewModel(connection, store, TimeProvider.System, a => dispatcher.TryEnqueue(() => a()), _linkPreviewer, () => _settings?.ShowReceivedLinkPreviews ?? true));
+            window.ShowChats(new MainViewModel(connection, store, TimeProvider.System, action => dispatcher.TryEnqueue(() => action()), _linkPreviewer, () => _settings?.ShowReceivedLinkPreviews ?? true));
             if (_lastConversationId is { } last && store.Find(last) is { IsMainView: true })
             {
                 window.SelectConversation(last);
@@ -650,7 +631,6 @@ public sealed partial class App : Application, IDisposable
         AppLog.TrayAdded(_logger, trayAdded);
     }
 
-    // Applies a live change of the tray icon setting or the theme setting.
     private void OnSettingChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.ShowTrayIcon))
@@ -732,10 +712,6 @@ public sealed partial class App : Application, IDisposable
         return new RegistryStartupService(Environment.ProcessPath!);
     }
 
-    // =========================================================================
-    // RESUME AND NETWORK
-    // =========================================================================
-
     // The app uses PowerManager of the Windows App SDK, not SystemEvents. PowerManager is a CsWinRT projection that the
     // app already ships. Thus it gives no Native AOT warnings and needs no extra package or hidden window thread.
     // Windows raises the event on a background thread. A normal wake raises AutoResume, then ManualResume. A second
@@ -748,7 +724,7 @@ public sealed partial class App : Application, IDisposable
             return;
         }
 
-        RunOnUi("resume", c => c.ReconnectAsync());
+        RunOnUi("resume", controller => controller.ReconnectAsync());
     }
 
     // Windows raises the event on a background thread for each change. Each change with internet access starts the
@@ -792,7 +768,6 @@ public sealed partial class App : Application, IDisposable
             }
         });
 
-    // Runs an action on the UI thread each time another process signals a named event.
     private static RegisteredWaitHandle WatchEvent(DispatcherQueue dispatcher, WaitHandle handle, Action action, bool once) =>
         ThreadPool.RegisterWaitForSingleObject(
             handle,
@@ -800,10 +775,6 @@ public sealed partial class App : Application, IDisposable
             null,
             Timeout.Infinite,
             once);
-
-    // =========================================================================
-    // LOGGER FACTORY
-    // =========================================================================
 
     // The controller takes a factory. The app has a single file provider, so it needs no full LoggerFactory.
     private sealed class SingleProviderLoggerFactory(ILoggerProvider provider) : ILoggerFactory

@@ -184,10 +184,6 @@ public sealed partial class LinkPreviewer : IDisposable
     {
     }
 
-    // =========================================================================
-    // SAFETY RULES
-    // =========================================================================
-
     // The proxy is off, because through a proxy the check vets the proxy and not the host of the link. Instead, a link
     // that the system sends through a proxy gets no preview.
     private static SocketsHttpHandler CreateHandler(bool allowLoopback) => new()
@@ -220,7 +216,7 @@ public sealed partial class LinkPreviewer : IDisposable
         foreach (Match match in LinkPattern().Matches(text))
         {
             string link = TrimLink(match.Value);
-            if (Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            if (Uri.TryCreate(link, UriKind.Absolute, out Uri? uri) && IsWebScheme(uri))
             {
                 return new TextLink(match.Index, link.Length, uri);
             }
@@ -256,7 +252,7 @@ public sealed partial class LinkPreviewer : IDisposable
         {
             string shown   = TrimLink(match.Value);
             string address = shown.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? "https://" + shown : shown;
-            if (Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            if (Uri.TryCreate(address, UriKind.Absolute, out Uri? uri) && IsWebScheme(uri)
                 && uri.Host.Length > 0 && uri.UserInfo.Length == 0)
             {
                 links.Add(new TextLink(match.Index, shown.Length, uri));
@@ -288,7 +284,7 @@ public sealed partial class LinkPreviewer : IDisposable
         }
 
         // UI test runs use the fake server on 127.0.0.1.
-        if (allowLoopback && url.HostNameType == UriHostNameType.IPv4 && url.IsLoopback && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps))
+        if (allowLoopback && url.HostNameType == UriHostNameType.IPv4 && url.IsLoopback && IsWebScheme(url))
         {
             return true;
         }
@@ -341,58 +337,53 @@ public sealed partial class LinkPreviewer : IDisposable
 
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
-            byte[] b = address.GetAddressBytes();
-            return !(b[0] == 0
-                || b[0] == 10
-                || (b[0] == 100 && (b[1] & 0xC0) == 64)
-                || (b[0] == 169 && b[1] == 254)
-                || (b[0] == 172 && (b[1] & 0xF0) == 16)
-                || (b[0] == 192 && b[1] == 168)
-                || (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2))
-                || (b[0] == 198 && (b[1] & 0xFE) == 18)
-                || (b[0] == 198 && b[1] == 51 && b[2] == 100)
-                || (b[0] == 203 && b[1] == 0 && b[2] == 113)
-                || b[0] >= 224);
+            byte[] octets = address.GetAddressBytes();
+            return !(octets[0] == 0
+                || octets[0] == 10
+                || (octets[0] == 100 && (octets[1] & 0xC0) == 64)
+                || (octets[0] == 169 && octets[1] == 254)
+                || (octets[0] == 172 && (octets[1] & 0xF0) == 16)
+                || (octets[0] == 192 && octets[1] == 168)
+                || (octets[0] == 192 && octets[1] == 0 && (octets[2] == 0 || octets[2] == 2))
+                || (octets[0] == 198 && (octets[1] & 0xFE) == 18)
+                || (octets[0] == 198 && octets[1] == 51 && octets[2] == 100)
+                || (octets[0] == 203 && octets[1] == 0 && octets[2] == 113)
+                || octets[0] >= 224);
         }
 
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            byte[] b = address.GetAddressBytes();
+            byte[] bytes = address.GetAddressBytes();
 
             // 6to4 and well-known NAT64 carry an IPv4 address. The method judges them by that address.
-            if (b is [0x20, 0x02, ..])
+            if (bytes is [0x20, 0x02, ..])
             {
-                return IsPublic(new IPAddress(b.AsSpan(2, 4)));
+                return IsPublic(new IPAddress(bytes.AsSpan(2, 4)));
             }
 
-            if (b is [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0, ..])
+            if (bytes is [0x00, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0, ..])
             {
-                return IsPublic(new IPAddress(b.AsSpan(12, 4)));
+                return IsPublic(new IPAddress(bytes.AsSpan(12, 4)));
             }
 
-            // The method always refuses local-use NAT64 /48, because the network chooses its layout, as RFC 8215 says.
-            // It also refuses Teredo, SIIT and IPv4-compatible ::/96, which also holds :: and ::1.
-            if (b is [0x00, 0x64, 0xFF, 0x9B, 0x00, 0x01, ..]
-                || b is [0x20, 0x01, 0x00, 0x00, ..]
-                || b is [0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0, ..]
-                || b.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0)
+            // The network chooses the layout of local-use NAT64 /48 (RFC 8215), so the method always refuses it.
+            // It also refuses Teredo, SIIT and IPv4-compatible ::/96. The last range also holds ::.
+            if (bytes is [0x00, 0x64, 0xFF, 0x9B, 0x00, 0x01, ..]
+                || bytes is [0x20, 0x01, 0x00, 0x00, ..]
+                || bytes is [0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0, ..]
+                || bytes.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0)
             {
                 return false;
             }
 
-            return !(address.Equals(IPAddress.IPv6Any)
-                || address.IsIPv6LinkLocal
+            return !(address.IsIPv6LinkLocal
                 || address.IsIPv6SiteLocal
                 || address.IsIPv6Multicast
-                || (b[0] & 0xFE) == 0xFC);
+                || (bytes[0] & 0xFE) == 0xFC);
         }
 
         return false;
     }
-
-    // =========================================================================
-    // PARSING
-    // =========================================================================
 
     /// <summary>
     /// Reads the parts of the preview from the head of a page, with regular expressions only.
@@ -415,9 +406,7 @@ public sealed partial class LinkPreviewer : IDisposable
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(page);
 
-        // Only the head holds what a card needs.
-        int end     = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
-        string head = end >= 0 ? html[..end] : html;
+        string head = HeadOf(html);
 
         // The first tag of each kind wins. The image and the description are their og tags, else the first tag that a
         // page uses in their place.
@@ -471,7 +460,8 @@ public sealed partial class LinkPreviewer : IDisposable
             }
         }
 
-        ogImage ??= altImage;
+        ogImage       = string.IsNullOrWhiteSpace(ogImage) ? altImage : ogImage;
+        ogDescription = string.IsNullOrWhiteSpace(ogDescription) ? altDescription : ogDescription;
 
         string title = PlainText(ogTitle);
         if (title.Length == 0 && TitleTag().Match(head) is { Success: true } titleTag)
@@ -486,14 +476,14 @@ public sealed partial class LinkPreviewer : IDisposable
 
         string site = SiteOf(page);
 
-        // The image link resolves against the page, and the same rules as a link apply to it.
-        Uri? image = ogImage is not null
+        // An empty image link resolves to the page itself, so it gives no image.
+        Uri? image = !string.IsNullOrWhiteSpace(ogImage)
             && Uri.TryCreate(page, WebUtility.HtmlDecode(ogImage).Trim(), out Uri? resolved)
             && IsAllowed(resolved, allowLoopback)
                 ? resolved
                 : null;
 
-        return (title, site, image, PlainText(ogDescription ?? altDescription));
+        return (title, site, image, PlainText(ogDescription));
     }
 
     /// <summary>
@@ -514,12 +504,9 @@ public sealed partial class LinkPreviewer : IDisposable
         ArgumentNullException.ThrowIfNull(html);
         ArgumentNullException.ThrowIfNull(page);
 
-        int end     = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
-        string head = end >= 0 ? html[..end] : html;
-
         Uri? icon  = null;
         Uri? touch = null;
-        foreach (Match tag in LinkTag().Matches(head))
+        foreach (Match tag in LinkTag().Matches(HeadOf(html)))
         {
             string? rel  = null;
             string? href = null;
@@ -561,7 +548,7 @@ public sealed partial class LinkPreviewer : IDisposable
             {
                 icon ??= resolved;
             }
-            else if (rels.Any(r => r.StartsWith("apple-touch-icon", StringComparison.OrdinalIgnoreCase)))
+            else if (rels.Any(value => value.StartsWith("apple-touch-icon", StringComparison.OrdinalIgnoreCase)))
             {
                 touch ??= resolved;
             }
@@ -587,31 +574,31 @@ public sealed partial class LinkPreviewer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(site);
 
-        var tries = new List<Uri>();
+        var candidates = new List<Uri>();
         if (declared is not null)
         {
-            tries.Add(declared);
+            candidates.Add(declared);
         }
 
         string[] labels = site.HostNameType == UriHostNameType.Dns ? site.IdnHost.Split('.') : [site.IdnHost];
-        for (int i = 0; i < Math.Max(1, labels.Length - 1); i++)
+        for (int start = 0; start < Math.Max(1, labels.Length - 1); start++)
         {
-            string[] rest = labels[i..];
-            string host   = string.Join('.', rest);
-            bool suffix   = rest.Length == 2 && rest[1].Length == 2 && CountrySecondLabels.Contains(rest[0]);
-            if (i > 0 && (suffix || SharedHosts.Contains(host)))
+            string[] hostLabels  = labels[start..];
+            string host          = string.Join('.', hostLabels);
+            bool isCountrySuffix = hostLabels.Length == 2 && hostLabels[1].Length == 2 && CountrySecondLabels.Contains(hostLabels[0]);
+            if (start > 0 && (isCountrySuffix || SharedHosts.Contains(host)))
             {
                 break;
             }
 
-            var icon = new UriBuilder(site) { Host = host, Path = "/favicon.ico", Query = string.Empty, Fragment = string.Empty }.Uri;
-            if (!tries.Contains(icon))
+            var favicon = new UriBuilder(site) { Host = host, Path = "/favicon.ico", Query = string.Empty, Fragment = string.Empty }.Uri;
+            if (!candidates.Contains(favicon))
             {
-                tries.Add(icon);
+                candidates.Add(favicon);
             }
         }
 
-        return tries;
+        return candidates;
     }
 
     /// <summary>
@@ -639,15 +626,17 @@ public sealed partial class LinkPreviewer : IDisposable
                 return null;
             }
 
-            string title = root.TryGetProperty("title", out JsonElement t) && t.ValueKind == JsonValueKind.String ? CleanText(t.GetString()) : string.Empty;
+            string title = root.TryGetProperty("title", out JsonElement titleElement) && titleElement.ValueKind == JsonValueKind.String
+                ? CleanText(titleElement.GetString())
+                : string.Empty;
             if (title.Length == 0)
             {
                 return null;
             }
 
-            Uri? image = root.TryGetProperty("thumbnail_url", out JsonElement i) && i.ValueKind == JsonValueKind.String
-                && Uri.TryCreate(i.GetString(), UriKind.Absolute, out Uri? thumb) && IsAllowed(thumb, allowLoopback)
-                    ? thumb
+            Uri? image = root.TryGetProperty("thumbnail_url", out JsonElement thumbnailElement) && thumbnailElement.ValueKind == JsonValueKind.String
+                && Uri.TryCreate(thumbnailElement.GetString(), UriKind.Absolute, out Uri? thumbnail) && IsAllowed(thumbnail, allowLoopback)
+                    ? thumbnail
                     : null;
 
             return (title, "youtube.com", image, string.Empty);
@@ -657,10 +646,6 @@ public sealed partial class LinkPreviewer : IDisposable
             return null;
         }
     }
-
-    // =========================================================================
-    // FETCHING
-    // =========================================================================
 
     /// <summary>
     /// Gives the preview of a link, and fetches it the first time.
@@ -691,15 +676,12 @@ public sealed partial class LinkPreviewer : IDisposable
             phone = null;
         }
 
-        // The most recently used link goes last. The oldest links drop off the front past 50 links or 4 MB of images,
-        // but never the newest link.
         Task<LinkPreview?> fetch;
-
-        // The fetch starts on the pool, because the proxy lookup of Windows can block for seconds.
         lock (_cacheLock)
         {
             // A card from the phone replaces a card from the page, done or still running, because the page of a site
-            // such as Instagram gives only a login wall.
+            // such as Instagram gives only a login wall. The fetch starts on the pool, because the proxy lookup of
+            // Windows can block for seconds.
             bool reuse = _cache.Remove(url, out Task<LinkPreview?>? cached) && (phone is null || _fromPhone.Contains(url));
             fetch      = reuse ? cached! : Task.Run(() => FetchAsync(url, phone));
             if (!reuse && phone is not null)
@@ -707,6 +689,8 @@ public sealed partial class LinkPreviewer : IDisposable
                 _fromPhone.Add(url);
             }
 
+            // The most recently used link goes last. The oldest links drop off the front past 50 links or 4 MB of
+            // images, but the newest link always stays.
             _cache.Add(url, fetch);
             while (_cache.Count > 1 && (_cache.Count > CacheSize || CachedImageBytes() > CacheImageBytes))
             {
@@ -750,7 +734,7 @@ public sealed partial class LinkPreviewer : IDisposable
             return null;
         }
 
-        return (await GetBodyAsync(uri, mime, maxBytes, PictureTimeout, ct).ConfigureAwait(false))?.Body;
+        return (await GetBodyAsync(uri, mime, maxBytes, PictureTimeout, ct: ct).ConfigureAwait(false))?.Body;
     }
 
     /// <inheritdoc />
@@ -765,11 +749,11 @@ public sealed partial class LinkPreviewer : IDisposable
     // only drops it. With the card of the phone, only its image and its icon are fetched.
     private async Task<LinkPreview?> FetchAsync(Uri url, LinkPreviewData? phone)
     {
-        bool slot = false;
+        bool hasSlot = false;
         try
         {
             await _fetchSlots.WaitAsync(_closing.Token).ConfigureAwait(false);
-            slot = true;
+            hasSlot = true;
 
             // The card of the phone has no page, so its icon is /favicon.ico of the link.
             (string Title, string Site, Uri? Image, string Description)? head         = PhoneHead(url, phone, _allowLoopback);
@@ -789,7 +773,7 @@ public sealed partial class LinkPreviewer : IDisposable
             // picture.
             Task<byte[]?> iconFetch = GetIconAsync(declaredIcon, site);
             byte[]? image           = card.Image is { } imageUrl ? (await GetBodyAsync(imageUrl, "image/*", MaxImageBytes, PictureTimeout).ConfigureAwait(false))?.Body : null;
-            byte[]? icon            = await iconFetch.ConfigureAwait(false);
+            byte[]? icon            = await IconOrNullAsync(iconFetch).ConfigureAwait(false);
             return new LinkPreview(url, card.Title, card.Site, image is null ? null : await ShrinkAsync(image).ConfigureAwait(false), card.Description, icon);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -799,7 +783,7 @@ public sealed partial class LinkPreviewer : IDisposable
         }
         finally
         {
-            if (slot)
+            if (hasSlot)
             {
                 _fetchSlots.Release();
             }
@@ -817,7 +801,11 @@ public sealed partial class LinkPreviewer : IDisposable
             return null;
         }
 
-        Uri? image = Uri.TryCreate(url, phone!.ImageURL, out Uri? i) && IsAllowed(i, allowLoopback) ? i : null;
+        // An empty image link resolves to the link itself, so it gives no image.
+        Uri? image = !string.IsNullOrWhiteSpace(phone!.ImageURL)
+            && Uri.TryCreate(url, phone.ImageURL, out Uri? resolved) && IsAllowed(resolved, allowLoopback)
+                ? resolved
+                : null;
         return (title, SiteOf(url), image, description);
     }
 
@@ -829,8 +817,8 @@ public sealed partial class LinkPreviewer : IDisposable
     {
         if (YouTubeHosts.Contains(url.IdnHost))
         {
-            var api = new Uri("https://www.youtube.com/oembed?format=json&url=" + Uri.EscapeDataString(url.AbsoluteUri));
-            if (await GetBodyAsync(api, "application/json", MaxOEmbedBytes, RequestTimeout).ConfigureAwait(false) is { } answer
+            var oEmbedUrl = new Uri("https://www.youtube.com/oembed?format=json&url=" + Uri.EscapeDataString(url.AbsoluteUri));
+            if (await GetBodyAsync(oEmbedUrl, "application/json", MaxOEmbedBytes, RequestTimeout).ConfigureAwait(false) is { } answer
                 && ParseOEmbed(answer.Body, _allowLoopback) is { } card)
             {
                 return (card, null, new Uri("https://www.youtube.com/"));
@@ -852,8 +840,9 @@ public sealed partial class LinkPreviewer : IDisposable
         return (head, ParseIcon(html, page.Final, _allowLoopback), page.Final);
     }
 
-    // Gives the site icon. Links to the same site share one fetch, so the icon downloads and stays in memory once. A
-    // failed fetch is tried again by the next link. The cache drops all icons at CacheSize sites.
+    // Links to the same site share one icon fetch, so the icon downloads and stays in memory once. A site with no icon
+    // keeps its null result. A fetch that failed on a network error faults, so the next link fetches again. The cache
+    // drops all icons at CacheSize sites.
     private Task<byte[]?> GetIconAsync(Uri? declared, Uri site)
     {
         string key = declared?.AbsoluteUri ?? site.GetLeftPart(UriPartial.Authority);
@@ -876,19 +865,43 @@ public sealed partial class LinkPreviewer : IDisposable
     }
 
     // Fetches the site icon from the first of IconCandidates that answers with bytes. A site with none, or an answer
-    // that is not an image, gives no icon.
+    // that is not an image, gives no icon. When no candidate gives an icon and a request failed, the task faults.
     private async Task<byte[]?> FetchIconAsync(Uri? declared, Uri site)
     {
+        bool requestFailed = false;
         foreach (Uri icon in IconCandidates(declared, site))
         {
-            if (IsAllowed(icon, _allowLoopback)
-                && (await GetBodyAsync(icon, "image/*", MaxIconBytes, IconTimeout).ConfigureAwait(false))?.Body is { Length: > 0 } bytes)
+            if (!IsAllowed(icon, _allowLoopback))
             {
-                return bytes;
+                continue;
+            }
+
+            try
+            {
+                if ((await GetBodyAsync(icon, "image/*", MaxIconBytes, IconTimeout, throwOnError: true).ConfigureAwait(false))?.Body is { Length: > 0 } bytes)
+                {
+                    return bytes;
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                requestFailed = true;
             }
         }
 
-        return null;
+        return requestFailed ? throw new HttpRequestException("No icon candidate answered.") : null;
+    }
+
+    private static async Task<byte[]?> IconOrNullAsync(Task<byte[]?> iconFetch)
+    {
+        try
+        {
+            return await iconFetch.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -958,28 +971,18 @@ public sealed partial class LinkPreviewer : IDisposable
 
     // The bytes of the images of the cached previews. A fetch that still runs counts as none. Icons are shared by site
     // and capped by _icons, so they do not count. The caller holds the cache lock.
-    private long CachedImageBytes()
-    {
-        long total = 0;
-        foreach (Task<LinkPreview?> fetch in _cache.Values)
-        {
-            if (fetch.IsCompletedSuccessfully && fetch.Result?.Image is { } image)
-            {
-                total += image.Length;
-            }
-        }
-
-        return total;
-    }
+    private long CachedImageBytes() =>
+        _cache.Values.Sum(fetch => fetch.IsCompletedSuccessfully && fetch.Result?.Image is { } image ? (long)image.Length : 0L);
 
     // Sends 1 GET within the time and size limits, for the wanted type. Each hop, redirects included, must be allowed
     // and must not go through the proxy of the system. Else the method logs the reason or error type and gives null.
-    private async Task<(byte[] Body, string? CharSet, Uri Final)?> GetBodyAsync(Uri url, string accept, long maxBytes, TimeSpan limit, CancellationToken ct = default)
+    // With throwOnError, an error throws after the log, so the caller can tell it from a refused answer.
+    private async Task<(byte[] Body, string? CharSet, Uri Final)?> GetBodyAsync(Uri url, string accept, long maxBytes, TimeSpan timeLimit, bool throwOnError = false, CancellationToken ct = default)
     {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token, ct);
-            timeout.CancelAfter(limit);
+            timeout.CancelAfter(timeLimit);
 
             for (int hop = 0; ; hop++)
             {
@@ -1005,6 +1008,11 @@ public sealed partial class LinkPreviewer : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             LogError(ex);
+            if (throwOnError)
+            {
+                throw;
+            }
+
             return null;
         }
     }
@@ -1012,12 +1020,12 @@ public sealed partial class LinkPreviewer : IDisposable
     // Sends 1 hop and gives the target of a redirect, or the body. A refused hop logs its reason and gives null.
     private async Task<(byte[] Body, string? CharSet, Uri? RedirectTo)?> GetHopAsync(Uri url, string accept, long maxBytes, CancellationToken ct)
     {
-        string? before = !IsAllowed(url, _allowLoopback) ? "link not allowed"
-            : IsProxied(url)                             ? "system proxy"
+        string? skipReason = !IsAllowed(url, _allowLoopback) ? "link not allowed"
+            : IsProxied(url)                                 ? "system proxy"
             : null;
-        if (before is not null)
+        if (skipReason is not null)
         {
-            LogSkipped(before);
+            LogSkipped(skipReason);
             return null;
         }
 
@@ -1038,13 +1046,13 @@ public sealed partial class LinkPreviewer : IDisposable
             ? type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && !type.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase)
             : type.Equals(accept, StringComparison.OrdinalIgnoreCase);
 
-        string? refused = !response.IsSuccessStatusCode                ? "status " + (int)response.StatusCode
-            : !wanted                                                  ? "wrong type"
-            : response.Content.Headers.ContentLength > maxBytes        ? "too large"
+        string? refuseReason = !response.IsSuccessStatusCode         ? "status " + (int)response.StatusCode
+            : !wanted                                                ? "wrong type"
+            : response.Content.Headers.ContentLength > maxBytes      ? "too large"
             : null;
-        if (refused is not null)
+        if (refuseReason is not null)
         {
-            LogSkipped(refused);
+            LogSkipped(refuseReason);
             return null;
         }
 
@@ -1075,8 +1083,8 @@ public sealed partial class LinkPreviewer : IDisposable
             return false;
         }
 
-        Uri? via = _proxy.GetProxy(url);
-        return via is not null && via != url && !_proxy.IsBypassed(url);
+        Uri? proxyUri = _proxy.GetProxy(url);
+        return proxyUri is not null && proxyUri != url && !_proxy.IsBypassed(url);
     }
 
     // Connects only when each address of the host is allowed, and only to those addresses.
@@ -1159,11 +1167,20 @@ public sealed partial class LinkPreviewer : IDisposable
     // Removes tags, decodes entities and removes direction controls, which can make text read backward. It then
     // collapses spaces and cuts the text to length.
     private static string PlainText(string? html) =>
-        html is null ? string.Empty : Cap(Spaces().Replace(BidiControls().Replace(WebUtility.HtmlDecode(AnyTag().Replace(html, " ")), string.Empty), " ").Trim());
+        html is null ? string.Empty : CleanText(WebUtility.HtmlDecode(AnyTag().Replace(html, " ")));
 
     // Cleans plain text, such as an oEmbed title, as PlainText cleans HTML, without the decode and the tag removal.
     private static string CleanText(string? text) =>
         text is null ? string.Empty : Cap(Spaces().Replace(BidiControls().Replace(text, string.Empty), " ").Trim());
+
+    // Only the head holds what a card needs.
+    private static string HeadOf(string html)
+    {
+        int end = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+        return end >= 0 ? html[..end] : html;
+    }
+
+    private static bool IsWebScheme(Uri uri) => uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
 
     // Cuts the text to MaxTextLength characters, and never splits the surrogate pair of an emoji.
     private static string Cap(string text)

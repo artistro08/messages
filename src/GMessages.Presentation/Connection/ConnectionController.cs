@@ -64,7 +64,7 @@ public sealed partial class ConnectionController : IAsyncDisposable
     private bool _listenTrouble;
     private bool _disposed;
 
-    private CancellationTokenSource? _pairCts;
+    private CancellationTokenSource? _runningPairing;
     private bool _closing;
 
     /// <summary>
@@ -152,10 +152,6 @@ public sealed partial class ConnectionController : IAsyncDisposable
             }
         }
     }
-
-    // =========================================================================
-    // START, PAIR, UNPAIR
-    // =========================================================================
 
     /// <summary>
     /// Loads the saved session and connects.
@@ -272,8 +268,8 @@ public sealed partial class ConnectionController : IAsyncDisposable
             bool closing;
             lock (_stateLock)
             {
-                _pairCts = pairCts;
-                closing  = _closing;
+                _runningPairing = pairCts;
+                closing         = _closing;
             }
 
             if (closing)
@@ -304,18 +300,18 @@ public sealed partial class ConnectionController : IAsyncDisposable
             {
                 lock (_stateLock)
                 {
-                    _pairCts = null;
+                    _runningPairing = null;
                 }
             }
 
             // The reconnect after the pairing can already have a temporary error.
-            bool trouble;
+            bool listenTrouble;
             lock (_stateLock)
             {
-                trouble = _listenTrouble;
+                listenTrouble = _listenTrouble;
             }
 
-            SetState(trouble ? ConnectionState.Reconnecting : ConnectionState.Connected);
+            SetState(listenTrouble ? ConnectionState.Reconnecting : ConnectionState.Connected);
         }
         finally
         {
@@ -333,16 +329,16 @@ public sealed partial class ConnectionController : IAsyncDisposable
 
     private void CancelPairing(bool closing)
     {
-        CancellationTokenSource? cts;
+        CancellationTokenSource? pairingCancellation;
         lock (_stateLock)
         {
-            _closing = _closing || closing;
-            cts      = _pairCts;
+            _closing            = _closing || closing;
+            pairingCancellation = _runningPairing;
         }
 
         try
         {
-            cts?.Cancel();
+            pairingCancellation?.Cancel();
         }
         catch (ObjectDisposedException)
         {
@@ -399,10 +395,6 @@ public sealed partial class ConnectionController : IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // RESUME AND NETWORK
-    // =========================================================================
-
     /// <summary>
     /// Reconnects at once when a phone is paired. The app calls this method when the PC wakes or the network returns.
     /// </summary>
@@ -444,32 +436,28 @@ public sealed partial class ConnectionController : IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // CLIENT EVENTS
-    // =========================================================================
-
     private GmClient CreateClient(AuthData auth)
     {
         var store  = new SessionStore(_paths.SessionFile, _log);
         var client = GmClient.Create(auth, store, _endpoints, _time, _logs, _handler);
-        client.EventRaised += e => OnClientEvent(client, e);
+        client.EventRaised += clientEvent => OnClientEvent(client, clientEvent);
         return client;
     }
 
     // The event thread of the client runs this method, so it must never block or call the client. Tests call it with
     // rare events.
-    internal void OnClientEvent(GmClient client, object e)
+    internal void OnClientEvent(GmClient client, object clientEvent)
     {
         if (CurrentClient != client)
         {
             return;
         }
 
-        switch (e)
+        switch (clientEvent)
         {
             // Google ended the session. The dispose must not run on this thread.
             case ListenFatalError or GaiaLoggedOut:
-                LogSignedOut(_log, e.GetType().Name);
+                LogSignedOut(_log, clientEvent.GetType().Name);
                 _ = Task.Run(() => SignOutAsync(client));
                 break;
 
@@ -488,7 +476,7 @@ public sealed partial class ConnectionController : IAsyncDisposable
                 break;
         }
 
-        _post(() => ClientEvent?.Invoke(this, e));
+        _post(() => ClientEvent?.Invoke(this, clientEvent));
     }
 
     private async Task SignOutAsync(GmClient client)
@@ -573,10 +561,6 @@ public sealed partial class ConnectionController : IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // STATE
-    // =========================================================================
-
     private void SetCurrent(GmClient? client)
     {
         lock (_stateLock)
@@ -630,10 +614,6 @@ public sealed partial class ConnectionController : IAsyncDisposable
 
     private void RaiseStateChanged() => _post(() => StateChanged?.Invoke(this, EventArgs.Empty));
 
-    // =========================================================================
-    // DISPOSAL
-    // =========================================================================
-
     /// <summary>
     /// Disposes the client. After this call, the other members throw or do nothing.
     /// </summary>
@@ -667,9 +647,7 @@ public sealed partial class ConnectionController : IAsyncDisposable
         }
     }
 
-    // =========================================================================
-    // LOGGING (EVENT TYPE NAMES ONLY, NEVER TOKENS OR COOKIES)
-    // =========================================================================
+    // The logs hold only event type names. They never hold tokens or cookies.
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Signed out by the server ({EventType})")]
     private static partial void LogSignedOut(ILogger logger, string eventType);

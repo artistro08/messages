@@ -92,12 +92,12 @@ public class AuthDataGoldenTests
     {
         JsonElement go = Golden.Load("authdata").GetProperty("network");
 
-        void Check(string name, AuthData ad)
+        void Check(string name, AuthData auth)
         {
-            JsonElement e = go.GetProperty(name);
-            Assert.AreEqual(e.GetProperty("isGoogleAccount").GetBoolean(), ad.IsGoogleAccount, name);
-            Assert.AreEqual(e.GetProperty("authNetwork").GetString(), ad.AuthNetwork, name);
-            Assert.AreEqual(e.GetProperty("hasCookies").GetBoolean(), ad.HasCookies, name);
+            JsonElement expected = go.GetProperty(name);
+            Assert.AreEqual(expected.GetProperty("isGoogleAccount").GetBoolean(), auth.IsGoogleAccount, name);
+            Assert.AreEqual(expected.GetProperty("authNetwork").GetString(), auth.AuthNetwork, name);
+            Assert.AreEqual(expected.GetProperty("hasCookies").GetBoolean(), auth.HasCookies, name);
         }
 
         Check("withoutDestRegId", AuthData.CreateNew());

@@ -49,15 +49,16 @@ public static class ConversationMenu
     /// spam shows only for a one-on-one chat. The spam and blocked folders show no Mute and no Block. A conversation in
     /// the blocked folder offers Unblock. Move to trash always shows.
     /// </remarks>
-    /// <param name="c">The conversation.</param>
+    /// <param name="conversation">The conversation.</param>
     /// <param name="inHeader">True for the open chat's header menu, false for a list row's.</param>
     /// <returns>The items, in order.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="c"/> is null.</exception>
-    public static IReadOnlyList<ConversationMenuItem> For(ConversationInfo c, bool inHeader)
+    /// <exception cref="ArgumentNullException"><paramref name="conversation"/> is null.</exception>
+    public static IReadOnlyList<ConversationMenuItem> For(ConversationInfo conversation, bool inHeader)
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
-        bool spamOrBlocked               = c.Status is ConversationStatus.SpamFolder or ConversationStatus.BlockedFolder;
+        ConversationStatus status        = conversation.Status;
+        bool spamOrBlocked               = status is ConversationStatus.SpamFolder or ConversationStatus.BlockedFolder;
         List<ConversationMenuItem> items = [];
 
         if (inHeader)
@@ -65,25 +66,25 @@ public static class ConversationMenu
             items.Add(ConversationMenuItem.Details);
         }
 
-        if (c.Status == ConversationStatus.Active)
+        if (status == ConversationStatus.Active)
         {
             items.Add(ConversationMenuItem.Archive);
         }
-        else if (c.Status is ConversationStatus.Archived or ConversationStatus.KeepArchived)
+        else if (status is ConversationStatus.Archived or ConversationStatus.KeepArchived)
         {
             items.Add(ConversationMenuItem.Unarchive);
         }
 
         if (!spamOrBlocked)
         {
-            items.Add(c.IsMuted ? ConversationMenuItem.Unmute : ConversationMenuItem.Mute);
+            items.Add(conversation.IsMuted ? ConversationMenuItem.Unmute : ConversationMenuItem.Mute);
         }
 
-        if (!c.IsGroup && !spamOrBlocked)
+        if (!conversation.IsGroup && !spamOrBlocked)
         {
             items.Add(ConversationMenuItem.BlockAndReport);
         }
-        else if (c.Status == ConversationStatus.BlockedFolder)
+        else if (status == ConversationStatus.BlockedFolder)
         {
             items.Add(ConversationMenuItem.Unblock);
         }

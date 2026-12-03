@@ -100,15 +100,15 @@ public static class ChatFormat
     /// video, voice message or file with no caption. The media label from <see cref="ConversationInfo.SnippetMedia"/>
     /// then takes the place of the text.
     /// </remarks>
-    /// <param name="c">The conversation.</param>
+    /// <param name="conversation">The conversation.</param>
     /// <returns>The text to show.</returns>
-    public static string Snippet(ConversationInfo c)
+    public static string Snippet(ConversationInfo conversation)
     {
-        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(conversation);
 
-        string sender = c.IsGroup && !c.SnippetFromMe ? FirstName(c.SnippetSender) : string.Empty;
-        string prefix = c.SnippetFromMe ? ChatCopy.YouPrefix : sender.Length > 0 ? sender + ": " : string.Empty;
-        string body   = c.Snippet.Length > 0 ? c.Snippet : c.SnippetMedia;
+        string sender = conversation.IsGroup && !conversation.SnippetFromMe ? FirstName(conversation.SnippetSender) : string.Empty;
+        string prefix = conversation.SnippetFromMe ? ChatCopy.YouPrefix : sender.Length > 0 ? sender + ": " : string.Empty;
+        string body   = conversation.Snippet.Length > 0 ? conversation.Snippet : conversation.SnippetMedia;
         return WithColorEmoji(prefix + body);
     }
 
@@ -116,16 +116,16 @@ public static class ChatFormat
     /// Gives 1 unread message as the tooltip of the chat list shows it. As in <see cref="Snippet"/>, a group line gets
     /// the first name of the sender in front, such as "Rachel: ". Media with no caption shows its media label.
     /// </summary>
-    /// <param name="c">The conversation of the message.</param>
-    /// <param name="m">The received message.</param>
+    /// <param name="conversation">The conversation of the message.</param>
+    /// <param name="message">The received message.</param>
     /// <returns>The line, with the emoji not yet in color.</returns>
-    public static string UnreadLine(ConversationInfo c, ChatMessage m)
+    public static string UnreadLine(ConversationInfo conversation, ChatMessage message)
     {
-        ArgumentNullException.ThrowIfNull(c);
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(conversation);
+        ArgumentNullException.ThrowIfNull(message);
 
-        string sender = c.IsGroup ? FirstName(SenderName(c.Participants.FirstOrDefault(p => p.Id == m.ParticipantId))) : string.Empty;
-        string body   = m is { Media: { } media, Text.Length: 0 } ? MediaLabel(media) : ShownText(m);
+        string sender = conversation.IsGroup ? FirstName(SenderName(conversation.FindParticipant(message.ParticipantId))) : string.Empty;
+        string body   = message is { Media: { } media, Text.Length: 0 } ? MediaLabel(media) : ShownText(message);
         return sender.Length > 0 ? sender + ": " + body : body;
     }
 
@@ -184,17 +184,17 @@ public static class ChatFormat
 
         // The method copies the text only at the first VS16 that it adds. Most text comes back unchanged.
         StringBuilder? built = null;
-        int i = 0;
-        while (i < text.Length)
+        int index = 0;
+        while (index < text.Length)
         {
-            int length = char.IsSurrogatePair(text, i) ? 2 : 1;
-            int code   = length == 2 ? char.ConvertToUtf32(text, i) : text[i];
-            built?.Append(text, i, length);
-            i += length;
+            int length = char.IsSurrogatePair(text, index) ? 2 : 1;
+            int code   = length == 2 ? char.ConvertToUtf32(text, index) : text[index];
+            built?.Append(text, index, length);
+            index += length;
 
-            if (IsTextDefaultEmoji(code) && !TakesNoVs16(text, i))
+            if (IsTextDefaultEmoji(code) && !TakesNoVs16(text, index))
             {
-                built ??= new StringBuilder(text, 0, i, text.Length + 8);
+                built ??= new StringBuilder(text, 0, index, text.Length + 8);
                 built.Append('\uFE0F');
             }
         }
@@ -342,27 +342,28 @@ public static class ChatFormat
 
         // The loop walks both texts together. A VS16 in the shown text with none at the same place in the original is
         // an added VS16.
-        int end  = start + selected.Length;
-        int from = -1;
-        int to   = original.Length;
-        int j    = 0;
-        for (int i = 0; i <= shown.Length; i++)
+        int end           = start + selected.Length;
+        int from          = -1;
+        int to            = original.Length;
+        int originalIndex = 0;
+        for (int shownIndex = 0; shownIndex <= shown.Length; shownIndex++)
         {
-            if (i == start)
+            if (shownIndex == start)
             {
-                from = j;
+                from = originalIndex;
             }
 
-            if (i == end)
+            if (shownIndex == end)
             {
-                to = j;
+                to = originalIndex;
                 break;
             }
 
-            bool added = shown[i] == '\uFE0F' && (j >= original.Length || original[j] != '\uFE0F');
+            bool added = shown[shownIndex] == '\uFE0F'
+                && (originalIndex >= original.Length || original[originalIndex] != '\uFE0F');
             if (!added)
             {
-                j++;
+                originalIndex++;
             }
         }
 
@@ -566,25 +567,27 @@ public static class ChatFormat
     /// It is the text of a text message. It is the caption of a media message or the words of a system line when they
     /// have them. Else it is <see cref="KindLabel"/>.
     /// </remarks>
-    /// <param name="m">The message.</param>
+    /// <param name="message">The message.</param>
     /// <returns>The text to show.</returns>
-    public static string ShownText(ChatMessage m)
+    public static string ShownText(ChatMessage message)
     {
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(message);
 
-        return m.Kind == MessageKind.Text || ((m.Media is not null || m.Kind == MessageKind.Tombstone) && m.Text.Length > 0) ? m.Text : KindLabel(m.Kind);
+        bool hasOwnText = message.Kind == MessageKind.Text
+            || ((message.Media is not null || message.Kind == MessageKind.Tombstone) && message.Text.Length > 0);
+        return hasOwnText ? message.Text : KindLabel(message.Kind);
     }
 
     /// <summary>
     /// Gives the name of a participant: the full name, else the first name, else the phone number.
     /// </summary>
-    /// <param name="p">The participant, or null.</param>
+    /// <param name="participant">The participant, or null.</param>
     /// <returns>The name, or an empty string when there is none.</returns>
-    public static string SenderName(ParticipantInfo? p) =>
-        p is null ? string.Empty
-        : !string.IsNullOrEmpty(p.FullName) ? p.FullName
-        : !string.IsNullOrEmpty(p.FirstName) ? p.FirstName
-        : p.FormattedNumber ?? string.Empty;
+    public static string SenderName(ParticipantInfo? participant) =>
+        participant is null ? string.Empty
+        : !string.IsNullOrEmpty(participant.FullName) ? participant.FullName
+        : !string.IsNullOrEmpty(participant.FirstName) ? participant.FirstName
+        : participant.FormattedNumber ?? string.Empty;
 
     /// <summary>
     /// Tells whether a message stays out of the chat. A placeholder from <see cref="ChatMessage.IsPlaceholder"/> stays
@@ -594,14 +597,17 @@ public static class ChatFormat
     /// A name change, changed or cleared, shows as a centered gray line in the words of Google. The other system lines
     /// only control the lock through <see cref="EncryptionOf"/>.
     /// </remarks>
-    /// <param name="m">The message.</param>
+    /// <param name="message">The message.</param>
     /// <returns>True for a hidden placeholder or system line.</returns>
-    public static bool IsHiddenLine(ChatMessage m)
+    public static bool IsHiddenLine(ChatMessage message)
     {
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(message);
 
-        return m.IsPlaceholder || (m.Kind == MessageKind.Tombstone
-            && !(m.Text.Length > 0 && m.Status is MessageStatusType.TombstoneGroupRenamedLocal or MessageStatusType.TombstoneGroupRenamedGlobal or MessageStatusType.TombstoneGroupNameClearedGlobal));
+        bool isGroupNameLine = message.Text.Length > 0
+            && message.Status is MessageStatusType.TombstoneGroupRenamedLocal
+                or MessageStatusType.TombstoneGroupRenamedGlobal
+                or MessageStatusType.TombstoneGroupNameClearedGlobal;
+        return message.IsPlaceholder || (message.Kind == MessageKind.Tombstone && !isGroupNameLine);
     }
 
     /// <summary>

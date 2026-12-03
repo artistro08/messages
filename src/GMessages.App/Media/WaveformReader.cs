@@ -40,7 +40,7 @@ internal static class WaveformReader
     {
         ArgumentNullException.ThrowIfNull(audio);
 
-        return Read.GetValue(audio, static a => DecodeAsync(a));
+        return Read.GetValue(audio, DecodeAsync);
     }
 
     private static async Task<VoiceWave> DecodeAsync(byte[] audio)

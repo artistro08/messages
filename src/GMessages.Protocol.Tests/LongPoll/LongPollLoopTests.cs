@@ -14,6 +14,7 @@ using GMessages.Protocol.Tests.Session;
 using Google.Protobuf;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using static GMessages.Protocol.Tests.Fakes.RecordedRequests;
 
 namespace GMessages.Protocol.Tests.LongPoll;
 
@@ -106,9 +107,6 @@ public class LongPollLoopTests
         WaitUntil(() => rig.Time.CountTimers(LongPollLoop.MinStreamLifetime) == 2, "5 s pause after a short stream");
         rig.Time.Advance(LongPollLoop.MinStreamLifetime);
     }
-
-    private static ActionType ActionOf(RecordedRequest req) =>
-        OutgoingRPCData.Parser.ParseFrom(PbLiteSerializer.Deserialize<OutgoingRPCMessage>(req.Body).Data.MessageData).Action;
 
     // =========================================================================
     // REQUESTS (GOLDEN)

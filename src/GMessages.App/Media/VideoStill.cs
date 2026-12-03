@@ -51,9 +51,9 @@ internal static class VideoStill
         double scale                  = shape.Width == 0 || shape.Height == 0 ? 1 : Math.Min(1, LongSide / Math.Max(shape.Width, shape.Height));
         int width                     = shape.Width == 0 ? (int)LongSide : (int)Math.Round(shape.Width * scale);
         int height                    = shape.Height == 0 ? (int)LongSide : (int)Math.Round(shape.Height * scale);
-        TimeSpan at                   = clip.OriginalDuration < At * 2 ? clip.OriginalDuration / 2 : At;
+        TimeSpan frameTime            = clip.OriginalDuration < At * 2 ? clip.OriginalDuration / 2 : At;
 
-        using Windows.Graphics.Imaging.ImageStream image = await composition.GetThumbnailAsync(at, width, height, VideoFramePrecision.NearestFrame);
+        using Windows.Graphics.Imaging.ImageStream image = await composition.GetThumbnailAsync(frameTime, width, height, VideoFramePrecision.NearestFrame);
         using var copy = new MemoryStream();
         await image.AsStreamForRead().CopyToAsync(copy);
         return copy.Length > 0 ? copy.ToArray() : throw new InvalidDataException("No frame.");

@@ -46,7 +46,7 @@ public sealed class PairingViewModel : INotifyPropertyChanged
 {
     // The owner wrote these messages. They must keep the exact words.
     private const string WrongEmojiText  = "That wasn't the matching emoji. Try again.";
-    private const string CanceledText    = "Pairing on phone was cancelled";
+    private const string CanceledText    = "Pairing on phone was canceled";
     private const string DeclinedText    = "Pairing was declined on your phone.";
     private const string TimeoutText     = "Your phone didn't respond in time. Make sure Google Messages is open on your phone, then try again.";
     private const string NoPhoneText     = "No phone with Google Messages was found on this Google account.";
@@ -58,7 +58,7 @@ public sealed class PairingViewModel : INotifyPropertyChanged
     private readonly ConnectionController _controller;
     private readonly Action<Action> _post;
 
-    private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _attemptCancellation;
 
     /// <summary>
     /// Creates the view model at the <see cref="PairingStep.SigningIn"/> step.
@@ -99,7 +99,9 @@ public sealed class PairingViewModel : INotifyPropertyChanged
     {
         ArgumentException.ThrowIfNullOrEmpty(emoji);
 
-        IEnumerable<string> points = emoji.EnumerateRunes().Where(r => r.Value != 0xFE0F).Select(r => r.Value.ToString("x4", CultureInfo.InvariantCulture));
+        IEnumerable<string> points = emoji.EnumerateRunes()
+            .Where(rune => rune.Value != 0xFE0F)
+            .Select(rune => rune.Value.ToString("x4", CultureInfo.InvariantCulture));
         return "emoji_u" + string.Join('_', points) + ".png";
     }
 
@@ -150,8 +152,8 @@ public sealed class PairingViewModel : INotifyPropertyChanged
             return;
         }
 
-        using var cts = new CancellationTokenSource();
-        _cts          = cts;
+        using var cts        = new CancellationTokenSource();
+        _attemptCancellation = cts;
         Update(PairingStep.WaitingForPhone, null, null);
 
         try
@@ -176,7 +178,7 @@ public sealed class PairingViewModel : INotifyPropertyChanged
         }
         finally
         {
-            Interlocked.CompareExchange(ref _cts, null, cts);
+            Interlocked.CompareExchange(ref _attemptCancellation, null, cts);
         }
     }
 
@@ -198,7 +200,7 @@ public sealed class PairingViewModel : INotifyPropertyChanged
     {
         try
         {
-            Volatile.Read(ref _cts)?.Cancel();
+            Volatile.Read(ref _attemptCancellation)?.Cancel();
         }
         catch (ObjectDisposedException)
         {

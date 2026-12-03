@@ -150,17 +150,11 @@ public sealed class TrayDriver
                 Assert.Fail($"{matches.Length} tray icons are named '{AppInfo.DisplayName}'. Quit any other copy of the app before running the UI tests.");
             }
 
-            // A newly opened overflow lays out after its buttons exist. Until then the icon has an empty rectangle.
-            if (matches.Length == 1 && matches[0].BoundingRectangle.IsEmpty)
-            {
-                seen = string.Join(", ", names);
-                return null;
-            }
-
             if (matches.Length == 1)
             {
+                // A newly opened overflow lays out after its buttons exist. Until then the icon has an empty rectangle.
                 seen = string.Join(", ", names);
-                return matches[0];
+                return matches[0].BoundingRectangle.IsEmpty ? null : matches[0];
             }
         }
 

@@ -103,7 +103,7 @@ internal sealed partial class DittoPinger(
                 return;
             }
 
-            bool recovering = Volatile.Read(ref _recovering) != 0;
+            bool recovering = IsRecovering;
             if (!elapsed && recovering)
             {
                 // A user waits during the recovery. Do not make the user wait for the end of the backoff for a notice.
@@ -197,10 +197,6 @@ internal sealed partial class DittoPinger(
             LogGapRequestFailed(log, ex, reason);
         }
     }
-
-    // =========================================================================
-    // PINGS
-    // =========================================================================
 
     // Port of dittoPinger.Ping. The method sends the ping, then waits for the answer in the background.
     private async Task PingAsync(TimeSpan timeout, PingResetter reset, CancellationToken ct)
@@ -375,17 +371,13 @@ internal sealed partial class DittoPinger(
         }
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
-    // Waits for the delay or the other task. Returns true when the delay ends first.
+    // Returns true when the delay ends before the other task.
     private async Task<bool> DelayOrAsync(TimeSpan delay, Task other, CancellationToken ct)
     {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        Task timer    = Task.Delay(delay, time, cts.Token);
-        Task first    = await Task.WhenAny(timer, other).ConfigureAwait(false);
-        await cts.CancelAsync().ConfigureAwait(false);
+        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Task timer         = Task.Delay(delay, time, delayCts.Token);
+        Task first         = await Task.WhenAny(timer, other).ConfigureAwait(false);
+        await delayCts.CancelAsync().ConfigureAwait(false);
         return first == timer && timer.IsCompletedSuccessfully;
     }
 

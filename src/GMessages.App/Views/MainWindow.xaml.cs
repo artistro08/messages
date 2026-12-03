@@ -52,7 +52,6 @@ public sealed partial class MainWindow : UserControl
     private readonly AppSettings _appSettings;
     private readonly AvatarCache _avatars;
 
-    // The body is pairing or chats, never both. The settings page sits over it while open.
     private PairingPage? _pairing;
     private ChatsView? _chats;
     private SettingsPage? _settingsPage;
@@ -64,12 +63,10 @@ public sealed partial class MainWindow : UserControl
     // photo.
     private bool _profileAsked;
 
-    // The least window size, in effective pixels. The owner chose the width. The height holds the title bar, a few rows
-    // and the message box.
+    // Effective pixels. The owner chose the width. The height holds the title bar, a few rows and the message box.
     private const double MinWindowWidth  = 371;
     private const double MinWindowHeight = 500;
 
-    // The file of the last download for Show in folder, and the timer that closes its confirmation.
     private static readonly TimeSpan DownloadedShownFor = TimeSpan.FromSeconds(6);
     private string? _downloadedPath;
     private DispatcherQueueTimer? _downloadedTimer;
@@ -92,8 +89,7 @@ public sealed partial class MainWindow : UserControl
         Avatar.Cache = avatars;
         InitializeComponent();
 
-        // This content goes in the island of the window, and the title bar goes in its title bar row.
-        _window.Content   = this;
+        _window.Content  = this;
         _window.Title     = AppInfo.WindowTitle;
         AppTitleBar.Title = AppInfo.WindowTitle;
         AppTitleBar.Icon  = new BitmapImage(new Uri("ms-appx:///Assets/AppIcon.ico"));
@@ -293,11 +289,14 @@ public sealed partial class MainWindow : UserControl
         _downloadedPath      = path;
         DownloadedBar.IsOpen = true;
 
-        _downloadedTimer ??= _dispatcher.CreateTimer();
-        _downloadedTimer.Interval    = DownloadedShownFor;
-        _downloadedTimer.IsRepeating = false;
-        _downloadedTimer.Tick       -= OnDownloadedTimerTick;
-        _downloadedTimer.Tick       += OnDownloadedTimerTick;
+        if (_downloadedTimer is null)
+        {
+            _downloadedTimer             = _dispatcher.CreateTimer();
+            _downloadedTimer.Interval    = DownloadedShownFor;
+            _downloadedTimer.IsRepeating = false;
+            _downloadedTimer.Tick       += OnDownloadedTimerTick;
+        }
+
         _downloadedTimer.Start();
     }
 
@@ -325,8 +324,7 @@ public sealed partial class MainWindow : UserControl
             _              => ElementTheme.Default,
         };
 
-        // The title bar draws the caption buttons, so they follow the page colors. They are dark while the scrim of the
-        // photo viewer is under them.
+        // The caption buttons are dark while the scrim of the photo viewer is under them.
         AppTitleBar.CaptionTheme = PhotoViewer.IsOpen ? ElementTheme.Dark : ElementTheme.Default;
         ApplyFrameTheme();
     }
@@ -334,14 +332,8 @@ public sealed partial class MainWindow : UserControl
     // The border and the Mica of the window take the dark tint when the page is dark. DWM cannot tell by itself.
     private void ApplyFrameTheme() => _window.SetDarkFrame(RootGrid.ActualTheme == ElementTheme.Dark);
 
-    // =========================================================================
-    // PHOTO VIEWER TITLE BAR
-    // =========================================================================
-
-    // The photo viewer opened or closed. While it is open, its scrim also tints the title bar row. The caption buttons
-    // turn dark, so they read on the scrim. Clicks go through only where its toolbar is, and the rest of the row still
-    // drags the window. After the close, the caption buttons follow the app theme again. The title bar then gets its
-    // own click-through holes back.
+    // The scrim of the open viewer tints the title bar row. Clicks go through only at its toolbar, and the rest of the
+    // row still drags the window.
     private void ShowViewerTitleBar()
     {
         AppTitleBar.CaptionTheme = PhotoViewer.IsOpen ? ElementTheme.Dark : ElementTheme.Default;
@@ -354,8 +346,7 @@ public sealed partial class MainWindow : UserControl
         PunchViewerToolbar();
     }
 
-    // While the photo viewer is open, its toolbar sits in the top-left corner of the row. It becomes the only
-    // click-through hole of the title bar. It replaces ☰, Back and the profile, which the scrim covers.
+    // The viewer toolbar replaces ☰, Back and the profile, which the scrim covers.
     private void PunchViewerToolbar()
     {
         if (!PhotoViewer.IsOpen || RootGrid.XamlRoot is null)
@@ -367,10 +358,6 @@ public sealed partial class MainWindow : UserControl
         PhotoViewer.UpdateLayout();
         AppTitleBar.SetPassthroughOverride((FrameworkElement[])[PhotoViewer.Toolbar]);
     }
-
-    // =========================================================================
-    // BODY AND SETTINGS
-    // =========================================================================
 
     /// <summary>
     /// Shows the pairing steps in place of the chats or the empty body, and closes the settings page.
@@ -463,7 +450,6 @@ public sealed partial class MainWindow : UserControl
         ShowTitleBarButtons()?.Focus(FocusState.Programmatic);
     }
 
-    // Back or a switch to pairing shows the body again.
     private void CloseSettings()
     {
         if (_settingsPage is not { } page)
@@ -491,7 +477,6 @@ public sealed partial class MainWindow : UserControl
     // Cancels a running pairing or disposes the view model of the chats.
     private void DropBody()
     {
-        // The photo goes with the chats on a sign-out, an unpair or the close.
         PhotoViewer.Close();
 
         if (_pairing is { } pairing)
@@ -514,10 +499,7 @@ public sealed partial class MainWindow : UserControl
         BodyHost.Child = null;
     }
 
-    // ☰ and the profile picture have nothing to show while pairing. A narrow window shows 1 pane and has no list to
-    // hide, so it has no ☰. Settings, Archived, Spam & blocked and the open chat of a narrow window show Back in place
-    // of ☰. Back carries the name of the page that it leaves, and the tests find it by that name. The method returns
-    // Back while it shows.
+    // Returns Back while it shows.
     private Button? ShowTitleBarButtons()
     {
         bool showBack = ShowsBack();
@@ -534,7 +516,7 @@ public sealed partial class MainWindow : UserControl
         return showBack ? AppTitleBar.Back : null;
     }
 
-    // Gives Back and ☰ the names that the tests and Narrator know. The name of Back is the page that it leaves.
+    // The UI tests find Back by the page that it leaves.
     private void NameTitleBarButtons()
     {
         if (AppTitleBar.IsBackButtonVisible)
@@ -560,13 +542,11 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    // ☰ shows after pairing in a wide window, where Back does not show.
+    // A narrow window shows 1 pane and has no list to hide, so it has no ☰.
     private bool ShowsMenu(bool showBack) => _chats is not null && !showBack && ViewModel?.IsNarrow != true;
 
-    // Back shows on Settings, in a folder and over the open chat of a narrow window.
     private bool ShowsBack() => _settingsPage is not null || ViewModel?.IsFolderView == true || ViewModel?.ShowChatPane == true;
 
-    // The AutomationId of Back, for the page that it leaves.
     private string BackId() =>
         _settingsPage is not null ? "Settings.Back"
         : ViewModel?.ShowChatPane == true ? "Chat.Back"
@@ -590,20 +570,12 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    // =========================================================================
-    // X:BIND HELPERS
-    // =========================================================================
-
     /// <summary>
     /// Hides an element while the flag is set.
     /// </summary>
     /// <param name="hidden">True to hide.</param>
     /// <returns>Collapsed when set, else Visible.</returns>
     public static Visibility HiddenIf(bool hidden) => hidden ? Visibility.Collapsed : Visibility.Visible;
-
-    // =========================================================================
-    // EVENT HANDLERS
-    // =========================================================================
 
     // The owner chose that the window opens where it was last left. Its place and size come back when they still land
     // on a display. An unplugged monitor leaves the default. The window maximizes again when it was maximized.
@@ -685,7 +657,6 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    // Back leaves Settings. Else it leaves the chat of a narrow window for the list. Else it leaves the folder.
     private void OnTitleBarBackRequested(object? sender, EventArgs args)
     {
         if (_settingsPage is not null)
@@ -703,10 +674,9 @@ public sealed partial class MainWindow : UserControl
         ViewModel?.BackToInbox();
     }
 
-    // New rows can name the owner now, so the window shows the photo of the owner.
+    // New rows can name the owner.
     private void OnInboxRowsChanged(object? sender, NotifyCollectionChangedEventArgs e) => _ = ShowProfilePhotoAsync();
 
-    // Back online, the window asks again for the photos that failed while the phone was away.
     private void OnConnected(object? sender, EventArgs e)
     {
         Avatar.ReloadMissing(RootGrid);
@@ -742,7 +712,6 @@ public sealed partial class MainWindow : UserControl
 
     private void OnPaneToggleRequested(object? sender, EventArgs args) => ViewModel?.ToggleList();
 
-    // The folder buttons close Settings, so the folder list shows.
     private void OnArchivedClick(object sender, RoutedEventArgs e)
     {
         PhotoViewer.Close();
@@ -776,10 +745,6 @@ public sealed partial class MainWindow : UserControl
         await UnpairDialog.ConfirmAndUnpairAsync(_settings);
     }
 
-    // =========================================================================
-    // KEYBOARD SHORTCUTS
-    // =========================================================================
-
     // Every key press in the window comes here first. The method handles a key only when a shortcut ran. Thus other
     // keys reach the controls. A shortcut with nothing to do also reaches them, such as "r" with no chat open.
     // Shortcuts run only for the chats, not for pairing or Settings. They do not run while a dialog or a menu is open.
@@ -806,9 +771,9 @@ public sealed partial class MainWindow : UserControl
     // True when the element is in the tree of the window. An element in a popup or an element that left the tree is not.
     private bool IsInWindowTree(object focused)
     {
-        for (DependencyObject? at = focused.As<DependencyObject>(); at is not null; at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? element = focused.As<DependencyObject>(); element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (ReferenceEquals(at, RootGrid))
+            if (ReferenceEquals(element, RootGrid))
             {
                 return true;
             }
@@ -817,7 +782,6 @@ public sealed partial class MainWindow : UserControl
         return false;
     }
 
-    // True when the key ran a shortcut or went back.
     private bool HandleKey(VirtualKey key)
     {
         // Alt + Left and the Back key of the keyboard go back, as in a browser. They also work in Settings.
@@ -898,9 +862,9 @@ public sealed partial class MainWindow : UserControl
         }
 
         // A button in a row, a tile or a bubble, such as ⋮, keeps the arrow keys of its list.
-        for (DependencyObject? at = VisualTreeHelper.GetParent(focused.As<DependencyObject>()); at is not null; at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? parent = VisualTreeHelper.GetParent(focused.As<DependencyObject>()); parent is not null; parent = VisualTreeHelper.GetParent(parent))
         {
-            if (ControlType(at) is AutomationControlType.ListItem or AutomationControlType.DataItem)
+            if (ControlType(parent) is AutomationControlType.ListItem or AutomationControlType.DataItem)
             {
                 return false;
             }
@@ -918,7 +882,6 @@ public sealed partial class MainWindow : UserControl
         VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot).Any(p => p.Child is null
             || FrameworkElementAutomationPeer.CreatePeerForElement(p.Child)?.GetAutomationControlType() != AutomationControlType.ToolTip);
 
-    // The back button of the mouse goes back, as in a browser.
     private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (e.GetCurrentPoint(RootGrid).Properties.PointerUpdateKind == PointerUpdateKind.XButton1Pressed && GoBack())
@@ -927,9 +890,7 @@ public sealed partial class MainWindow : UserControl
         }
     }
 
-    // Goes back 1 step: the viewer closes, else the Back button of the title bar runs. Nothing happens while a dialog
-    // or a menu is open, so it closes first. Nothing happens when the title bar shows no Back button. True when it went
-    // back.
+    // An open dialog or menu blocks Back, so it closes first.
     private bool GoBack()
     {
         if (IsPopupOpen())
@@ -952,7 +913,6 @@ public sealed partial class MainWindow : UserControl
         return true;
     }
 
-    // The window runs Settings and Help. The chats run the other shortcuts.
     private bool Run(ChatsView chats, ShortcutCommand command)
     {
         switch (command)

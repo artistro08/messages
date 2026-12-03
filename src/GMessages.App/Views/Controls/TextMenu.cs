@@ -32,7 +32,6 @@ internal static class TextMenu
         box.ContextFlyout = menu;
     }
 
-    // Fills the menu each time it opens, for the pointer position and the selection.
     private static void Fill(MenuFlyout menu, TextBox box, Action? pasteMedia)
     {
         menu.Items.Clear();
@@ -41,7 +40,7 @@ internal static class TextMenu
         // right-click puts the caret in the word.
         if (box.ProofingMenuFlyout is MenuFlyout { Items.Count: > 0 } proofing)
         {
-            int at           = box.SelectionStart;
+            int caret        = box.SelectionStart;
             bool suggestions = true;
             foreach (MenuFlyoutItemBase item in proofing.Items)
             {
@@ -55,7 +54,7 @@ internal static class TextMenu
                 var copy = new MenuFlyoutItem { Text = original.Text };
                 if (suggestions)
                 {
-                    copy.Click += (_, _) => ReplaceWord(box, at, original.Text);
+                    copy.Click += (_, _) => ReplaceWord(box, caret, original.Text);
                 }
                 else
                 {
@@ -77,10 +76,10 @@ internal static class TextMenu
 
     // Replaces the word around the caret with the fix. The fix replaces the selection as typed text, so Undo can
     // reverse it.
-    private static void ReplaceWord(TextBox box, int at, string fix)
+    private static void ReplaceWord(TextBox box, int caret, string fix)
     {
         string text = box.Text;
-        int start   = Math.Min(at, text.Length);
+        int start   = Math.Min(caret, text.Length);
         int end     = start;
         while (start > 0 && IsWordChar(text[start - 1]))
         {
@@ -97,10 +96,9 @@ internal static class TextMenu
         box.Select(start + fix.Length, 0);
     }
 
-    // A word holds letters, digits and apostrophes.
     private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c is '\'' or '’';
 
-    // Adds 1 editing item with the name and icon of the standard Windows command. The item only shows its shortcut.
+    // The item only shows its shortcut. The text box handles the keys itself.
     private static void Add(MenuFlyout menu, StandardUICommandKind kind, string keys, bool enabled, Action run)
     {
         var command = new StandardUICommand(kind);

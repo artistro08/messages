@@ -38,10 +38,6 @@ public sealed class ConnectionControllerTests
 
     internal static readonly Dictionary<string, string> PairCookies = new() { ["SAPISID"] = "fake-sapisid", ["SID"] = "fake-sid" };
 
-    // =========================================================================
-    // RIG
-    // =========================================================================
-
     internal sealed class Rig : IAsyncDisposable
     {
         private readonly Lock _postLock = new();
@@ -172,9 +168,7 @@ public sealed class ConnectionControllerTests
 
     internal static void WaitUntil(Func<bool> condition, string what) => Assert.IsTrue(SpinWait.SpinUntil(condition, HangGuard), what);
 
-    // =========================================================================
-    // FAKE PHONE (SMALL COPIES OF THE PROTOCOL TESTS' PAIRING HELPERS)
-    // =========================================================================
+    // The fake phone helpers are small copies of the pairing helpers of the protocol tests.
 
     internal static ActionType ActionOf(RecordedRequest req) =>
         OutgoingRPCData.Parser.ParseFrom(PbLiteSerializer.Deserialize<OutgoingRPCMessage>(req.Body).Data.MessageData).Action;
@@ -251,10 +245,6 @@ public sealed class ConnectionControllerTests
             return null;
         };
     }
-
-    // =========================================================================
-    // START
-    // =========================================================================
 
     /// <summary>
     /// No session file means not paired. Nothing is sent and no client exists.
@@ -361,10 +351,6 @@ public sealed class ConnectionControllerTests
         Assert.AreEqual(ConnectionState.Connected, rig.Controller.State);
         Assert.IsTrue(File.Exists(rig.Paths.SessionFile), "session kept");
     }
-
-    // =========================================================================
-    // SIGN OUT AND RECONNECT
-    // =========================================================================
 
     /// <summary>
     /// A 401 on the long poll while connected signs out and disposes the client. This runs off the event thread.
@@ -513,10 +499,6 @@ public sealed class ConnectionControllerTests
         Assert.IsEmpty(rig.Handler.Requests);
     }
 
-    // =========================================================================
-    // PAIRING AND UNPAIRING
-    // =========================================================================
-
     /// <summary>
     /// A successful pairing shows the emoji, saves the session and ends Connected with a client.
     /// </summary>
@@ -632,10 +614,6 @@ public sealed class ConnectionControllerTests
 
         Assert.IsFalse(Directory.Exists(rig.Paths.AvatarsFolder));
     }
-
-    // =========================================================================
-    // MARSHALING
-    // =========================================================================
 
     /// <summary>
     /// With a queued post, no handler runs until the queue is pumped. Then every state change and event arrives in

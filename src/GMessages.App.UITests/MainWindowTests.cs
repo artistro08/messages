@@ -674,8 +674,6 @@ public sealed class MainWindowTests : UiTest
         Assert.IsTrue(Math.Abs(rowTop - cardTop) <= 2, $"The first row starts at y {rowTop}, the chat card at y {cardTop}.");
     }
 
-    private void Invoke(string automationId) => App.Find(automationId).Patterns.Invoke.Pattern.Invoke();
-
     // Back shows in the title bar row, where the ☰ button was, and the ☰ button is gone.
     private void AssertBackInTitleBar(string automationId)
     {

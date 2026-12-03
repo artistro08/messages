@@ -11,10 +11,10 @@ namespace GMessages.App;
 /// </summary>
 /// <remarks>
 /// Ported from the <c>Program.cs</c> of Magic Buds. <c>Messages.exe --quit</c> asks the running copy to quit, as Quit
-/// in the tray menu does, and waits up to 10 seconds for it to exit (the MSI uses it before it replaces the files). <c>--unregister-notifications</c> removes the toast
-/// registration (the MSI uses it on uninstall). A second launch tells the running copy to open its main window, then exits. The names come
-/// from <see cref="AppInfo.DisplayName"/>. Test runs add a <c>.Test</c> suffix, so UI test runs never collide with a
-/// real copy.
+/// in the tray menu does. It waits up to 10 seconds for the exit. The MSI uses it before it replaces the files.
+/// <c>--unregister-notifications</c> removes the toast registration. The MSI uses it on uninstall. A second launch
+/// tells the running copy to open its main window, then exits. The names come from <see cref="AppInfo.DisplayName"/>.
+/// Test runs add a <c>.Test</c> suffix, so UI test runs never collide with a real copy.
 /// </remarks>
 public static class Program
 {

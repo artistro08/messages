@@ -717,4 +717,22 @@ public sealed class MediaStoreTests
         rig.Store.Clear();
         Assert.IsFalse(File.Exists(path));
     }
+
+    /// <summary>
+    /// A canceled save to a folder leaves no part file in that folder.
+    /// </summary>
+    [TestMethod]
+    public async Task SaveToFolder_Canceled_LeavesNoFile()
+    {
+        using var rig           = new Rig();
+        rig.Client.Media["m-1"] = [1, 2, 3];
+        string folder           = Path.Combine(rig.Folder, "Downloads");
+        Directory.CreateDirectory(folder);
+        await rig.Store.GetFileAsync(Part("m-1"), Ct);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => rig.Store.SaveToFolderAsync(Part("m-1", name: "beach.jpg"), folder, new CancellationToken(canceled: true)));
+
+        Assert.IsEmpty(Directory.GetFiles(folder));
+    }
 }

@@ -74,11 +74,11 @@ public static class TestHookArgs
     }
 
     private static int Count(string[] args, string flag) =>
-        args.Count(a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
+        args.Count(arg => string.Equals(arg, flag, StringComparison.OrdinalIgnoreCase));
 
     private static string? ValueOf(string[] args, string flag)
     {
-        int index = Array.FindIndex(args, a => string.Equals(a, flag, StringComparison.OrdinalIgnoreCase));
+        int index = Array.FindIndex(args, arg => string.Equals(arg, flag, StringComparison.OrdinalIgnoreCase));
         if (index < 0 || index + 1 >= args.Length)
         {
             return null;

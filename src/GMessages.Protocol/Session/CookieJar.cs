@@ -73,12 +73,12 @@ public sealed class CookieJar
     /// <remarks>
     /// The Authorization hash changes with the time. Thus apply it for each attempt, not 1 time for each call.
     /// </remarks>
-    /// <param name="req">The request to change.</param>
+    /// <param name="request">The request to change.</param>
     /// <param name="unixSeconds">The current time in Unix seconds for the SAPISIDHASH.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="req"/> is null.</exception>
-    public void ApplyTo(HttpRequestMessage req, long unixSeconds)
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
+    public void ApplyTo(HttpRequestMessage request, long unixSeconds)
     {
-        ArgumentNullException.ThrowIfNull(req);
+        ArgumentNullException.ThrowIfNull(request);
 
         string cookieHeader;
         string? sapisid;
@@ -89,18 +89,18 @@ public sealed class CookieJar
                 return;
             }
 
-            cookieHeader = string.Join("; ", _cookies.Select(c => c.Key + "=" + c.Value));
+            cookieHeader = string.Join("; ", _cookies.Select(cookie => cookie.Key + "=" + cookie.Value));
             _cookies.TryGetValue("SAPISID", out sapisid);
         }
 
         if (cookieHeader.Length > 0)
         {
-            req.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
+            request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
         }
 
         if (sapisid is not null)
         {
-            req.Headers.TryAddWithoutValidation("Authorization", SapisidHash("https://messages.google.com", sapisid, unixSeconds));
+            request.Headers.TryAddWithoutValidation("Authorization", SapisidHash("https://messages.google.com", sapisid, unixSeconds));
         }
     }
 
@@ -112,13 +112,13 @@ public sealed class CookieJar
     /// malformed cookies. It does nothing when no cookie map is set. When a value is new or changed,
     /// <see cref="Changed"/> occurs 1 time, after the method releases the lock.
     /// </remarks>
-    /// <param name="res">The response to read.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="res"/> is null.</exception>
-    public void UpdateFrom(HttpResponseMessage res)
+    /// <param name="response">The response to read.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> is null.</exception>
+    public void UpdateFrom(HttpResponseMessage response)
     {
-        ArgumentNullException.ThrowIfNull(res);
+        ArgumentNullException.ThrowIfNull(response);
 
-        if (!res.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? lines))
+        if (!response.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? lines))
         {
             return;
         }
@@ -138,7 +138,7 @@ public sealed class CookieJar
                     continue;
                 }
 
-                if (!_cookies.TryGetValue(name, out string? old) || old != value)
+                if (!_cookies.TryGetValue(name, out string? oldValue) || oldValue != value)
                 {
                     changed = true;
                 }
@@ -180,15 +180,15 @@ public sealed class CookieJar
         name  = "";
         value = "";
 
-        string pair = line.Split(';', 2)[0].Trim();
-        int eq      = pair.IndexOf('=');
-        if (eq <= 0)
+        string pair    = line.Split(';', 2)[0].Trim();
+        int equalsSign = pair.IndexOf('=');
+        if (equalsSign <= 0)
         {
             return false;
         }
 
-        name = pair[..eq].Trim();
-        string raw = pair[(eq + 1)..];
+        name       = pair[..equalsSign].Trim();
+        string raw = pair[(equalsSign + 1)..];
 
         if (raw.Length > 1 && raw[0] == '"' && raw[^1] == '"')
         {

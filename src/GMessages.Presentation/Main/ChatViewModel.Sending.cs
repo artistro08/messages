@@ -172,7 +172,7 @@ public sealed partial class ChatViewModel
             return false;
         }
 
-        if (Attachments.Sum(a => a.Size) + size > MaxTotalAttachmentBytes)
+        if (Attachments.Sum(attachment => attachment.Size) + size > MaxTotalAttachmentBytes)
         {
             AttachError = ChatCopy.AttachTotalTooBig;
             return false;
@@ -325,6 +325,7 @@ public sealed partial class ChatViewModel
     // escape: the phone, a refusal, the network, a timeout, a decode or a file that is too big.
     private async Task SendBubbleAsync(MessageBubbleViewModel bubble)
     {
+        string? replyTo = bubble.ReplyToId.Length > 0 ? bubble.ReplyToId : null;
         try
         {
             if (OutgoingOf(bubble) is { } outgoing)
@@ -336,13 +337,11 @@ public sealed partial class ChatViewModel
                     outgoing.Bytes    = [];
                 }
 
-                string caption      = bubble.Caption;
-                string? mediaReply  = bubble.ReplyToId.Length > 0 ? bubble.ReplyToId : null;
-                await _store.SendUploadedMediaAsync(ConversationId, outgoing.Uploaded, caption.Length > 0 ? caption : null, bubble.TmpId, mediaReply, CancellationToken.None);
+                string? caption = bubble.Caption.Length > 0 ? bubble.Caption : null;
+                await _store.SendUploadedMediaAsync(ConversationId, outgoing.Uploaded, caption, bubble.TmpId, replyTo, CancellationToken.None);
                 return;
             }
 
-            string? replyTo = bubble.ReplyToId.Length > 0 ? bubble.ReplyToId : null;
             await _store.SendTextAsync(ConversationId, bubble.Text, bubble.TmpId, replyTo, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

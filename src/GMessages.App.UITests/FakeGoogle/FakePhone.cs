@@ -693,10 +693,6 @@ public sealed class FakePhone
     private T Open<T>(OutgoingRPCData data, MessageParser<T> parser) where T : IMessage<T> =>
         parser.ParseFrom(RequestCrypto!.Decrypt(data.EncryptedProtoData.Span));
 
-    // =========================================================================
-    // UKEY2 SERVER SIDE
-    // =========================================================================
-
     // Keeps the client init and its commitment. Answers with a server init that uses a fresh key.
     private GaiaPairingResponseContainer OnClientInit(OutgoingRPCData data)
     {
@@ -792,10 +788,6 @@ public sealed class FakePhone
         byte[] hash         = SHA256.HashData(concatenated);
         return new AesCtrHelper(Hkdf(hash, "Ditto salt 1"u8.ToArray(), "Ditto info 1"u8.ToArray()), Hkdf(hash, "Ditto salt 2"u8.ToArray(), "Ditto info 2"u8.ToArray()));
     }
-
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
 
     // An answer routed to the request is a data event whose session ID is the request ID.
     private void Reply(string requestId, ActionType action, IMessage answer, bool encrypt, Action<IncomingRPCMessage>? push = null)

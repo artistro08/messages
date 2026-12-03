@@ -85,10 +85,6 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     /// <inheritdoc />
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    // =========================================================================
-    // APPEARANCE
-    // =========================================================================
-
     /// <summary>
     /// Gets or sets the app theme.
     /// </summary>
@@ -137,16 +133,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool ShowPinnedGrid
     {
         get => _settings.ShowPinnedGrid;
-        set
-        {
-            if (value == _settings.ShowPinnedGrid)
-            {
-                return;
-            }
-
-            _settings.ShowPinnedGrid = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.ShowPinnedGrid, newValue => _settings.ShowPinnedGrid = newValue);
     }
 
     /// <summary>
@@ -155,16 +142,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool ShowPinnedCards
     {
         get => _settings.ShowPinnedCards;
-        set
-        {
-            if (value == _settings.ShowPinnedCards)
-            {
-                return;
-            }
-
-            _settings.ShowPinnedCards = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.ShowPinnedCards, newValue => _settings.ShowPinnedCards = newValue);
     }
 
     /// <summary>
@@ -173,16 +151,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool ShowTrayIcon
     {
         get => _settings.ShowTrayIcon;
-        set
-        {
-            if (value == _settings.ShowTrayIcon)
-            {
-                return;
-            }
-
-            _settings.ShowTrayIcon = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.ShowTrayIcon, newValue => _settings.ShowTrayIcon = newValue);
     }
 
     /// <summary>
@@ -191,16 +160,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool RunInBackground
     {
         get => _settings.RunInBackground;
-        set
-        {
-            if (value == _settings.RunInBackground)
-            {
-                return;
-            }
-
-            _settings.RunInBackground = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.RunInBackground, newValue => _settings.RunInBackground = newValue);
     }
 
     /// <summary>
@@ -209,21 +169,8 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool CopyCodes
     {
         get => _settings.CopyCodes;
-        set
-        {
-            if (value == _settings.CopyCodes)
-            {
-                return;
-            }
-
-            _settings.CopyCodes = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.CopyCodes, newValue => _settings.CopyCodes = newValue);
     }
-
-    // =========================================================================
-    // NOTIFICATIONS
-    // =========================================================================
 
     /// <summary>
     /// Gets or sets whether new messages raise Windows notifications.
@@ -231,16 +178,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool NotificationsEnabled
     {
         get => _settings.NotificationsEnabled;
-        set
-        {
-            if (value == _settings.NotificationsEnabled)
-            {
-                return;
-            }
-
-            _settings.NotificationsEnabled = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.NotificationsEnabled, newValue => _settings.NotificationsEnabled = newValue);
     }
 
     /// <summary>
@@ -249,21 +187,8 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool NotifyForViewedChat
     {
         get => _settings.NotifyForViewedChat;
-        set
-        {
-            if (value == _settings.NotifyForViewedChat)
-            {
-                return;
-            }
-
-            _settings.NotifyForViewedChat = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.NotifyForViewedChat, newValue => _settings.NotifyForViewedChat = newValue);
     }
-
-    // =========================================================================
-    // LINK PREVIEWS
-    // =========================================================================
 
     /// <summary>
     /// Gets or sets whether links in received messages get preview cards. The default is on. With the setting off, this
@@ -272,16 +197,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool ShowReceivedLinkPreviews
     {
         get => _settings.ShowReceivedLinkPreviews;
-        set
-        {
-            if (value == _settings.ShowReceivedLinkPreviews)
-            {
-                return;
-            }
-
-            _settings.ShowReceivedLinkPreviews = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.ShowReceivedLinkPreviews, newValue => _settings.ShowReceivedLinkPreviews = newValue);
     }
 
     /// <summary>
@@ -307,10 +223,6 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
             Raise();
         }
     }
-
-    // =========================================================================
-    // MICROPHONE
-    // =========================================================================
 
     /// <summary>
     /// Gets or sets the selection of the microphone dropdown. Index 0 is the default microphone of Windows. Index 1 and
@@ -352,10 +264,6 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
         Raise(nameof(MicrophoneIndex));
     }
 
-    // =========================================================================
-    // MAIN WINDOW
-    // =========================================================================
-
     /// <summary>
     /// Gets or sets the last width of the conversation list that the user dragged, or null before the first drag. The
     /// settings page does not show this value. The main window reads and writes the value. See
@@ -366,10 +274,6 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
         get => _settings.ListWidth;
         set => _settings.ListWidth = value;
     }
-
-    // =========================================================================
-    // START WITH WINDOWS
-    // =========================================================================
 
     /// <summary>
     /// Gets or sets whether the app starts with Windows. A change asks the startup service, then shows the state that
@@ -440,11 +344,11 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     {
         StartupMessage = null;
 
-        bool actual;
+        bool applied;
         try
         {
-            actual = await _startup.SetEnabledAsync(enabled);
-            if (enabled && !actual)
+            applied = await _startup.SetEnabledAsync(enabled);
+            if (enabled && !applied)
             {
                 StartupMessage = ChatCopy.StartupRefused;
             }
@@ -453,19 +357,15 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
         {
             // A failed change restores the switch, and the log keeps the failure.
             LogStartupChangeFailed(_logger, ex);
-            actual = !enabled;
+            applied = !enabled;
         }
 
-        if (actual != _startWithWindows)
+        if (applied != _startWithWindows)
         {
-            _startWithWindows = actual;
+            _startWithWindows = applied;
             Raise(nameof(StartWithWindows));
         }
     }
-
-    // =========================================================================
-    // UPDATES
-    // =========================================================================
 
     /// <summary>
     /// Gets the update check of the app. Settings shows its state.
@@ -478,16 +378,7 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     public bool AutoInstallUpdates
     {
         get => _settings.AutoInstallUpdates;
-        set
-        {
-            if (value == _settings.AutoInstallUpdates)
-            {
-                return;
-            }
-
-            _settings.AutoInstallUpdates = value;
-            Raise();
-        }
+        set => SetSwitch(value, _settings.AutoInstallUpdates, newValue => _settings.AutoInstallUpdates = newValue);
     }
 
     /// <summary>
@@ -499,10 +390,6 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     /// Downloads and installs the available update. The app quits as the installer starts.
     /// </summary>
     public void InstallUpdate() => _installUpdate();
-
-    // =========================================================================
-    // UNPAIR AND LOGS
-    // =========================================================================
 
     /// <summary>
     /// Gets the rolling log folder.
@@ -571,12 +458,19 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     /// </summary>
     public void Dispose() => _controller.StateChanged -= OnStateChanged;
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     // The controller posts its events to the UI thread, so this handler runs there.
     private void OnStateChanged(object? sender, EventArgs e) => Raise(nameof(CanUnpair));
+
+    private void SetSwitch(bool value, bool current, Action<bool> write, [CallerMemberName] string? property = null)
+    {
+        if (value == current)
+        {
+            return;
+        }
+
+        write(value);
+        Raise(property);
+    }
 
     private void Raise([CallerMemberName] string? property = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));

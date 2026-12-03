@@ -133,7 +133,6 @@ public sealed class AuthData
     /// <summary>
     /// Creates auth data with new random keys and nothing else.
     /// </summary>
-    /// <remarks>Ported from <c>NewAuthData</c>.</remarks>
     /// <returns>A new instance.</returns>
     public static AuthData CreateNew() => new()
     {
@@ -144,7 +143,6 @@ public sealed class AuthData
     /// <summary>
     /// Clears the pairing: devices, token, expiry, TTL, web key and pairing ID. It keeps the keys, the other IDs and the cookies.
     /// </summary>
-    /// <remarks>Ported from <c>ClearPairing</c>.</remarks>
     public void ClearPairing()
     {
         Browser          = null;

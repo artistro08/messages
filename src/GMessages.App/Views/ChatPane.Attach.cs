@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
 using GMessages.Presentation.Main;
 using GMessages.Presentation.Messaging;
 using GMessages.App.Windowing;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using Windows.Storage;
+using Windows.Storage.FileProperties;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 using Windows.System;
@@ -53,7 +55,6 @@ public sealed partial class ChatPane
         DraftBox.Focus(FocusState.Programmatic);
     }
 
-    // Opens the Windows file picker over this window for any files or for photos only. The user can pick several files.
     private async Task<IReadOnlyList<StorageFile>> PickWithDialogAsync(bool photos)
     {
         nint hwnd = XamlWindow.HwndFor(XamlRoot);
@@ -83,7 +84,7 @@ public sealed partial class ChatPane
     {
         foreach (StorageFile file in files)
         {
-            Windows.Storage.FileProperties.BasicProperties properties = await file.GetBasicPropertiesAsync();
+            BasicProperties properties = await file.GetBasicPropertiesAsync();
             if (!chat.CanAttach((long)properties.Size))
             {
                 continue;
@@ -103,8 +104,8 @@ public sealed partial class ChatPane
     {
         try
         {
-            using Windows.Storage.FileProperties.StorageItemThumbnail? thumbnail = await file.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.VideosView, ChipSide);
-            if (thumbnail is null || thumbnail.Type != Windows.Storage.FileProperties.ThumbnailType.Image)
+            using StorageItemThumbnail? thumbnail = await file.GetThumbnailAsync(ThumbnailMode.VideosView, ChipSide);
+            if (thumbnail is null || thumbnail.Type != ThumbnailType.Image)
             {
                 return null;
             }
@@ -303,10 +304,9 @@ public sealed partial class ChatPane
     }
 
     // The src of an <img> in pasted HTML.
-    [System.Text.RegularExpressions.GeneratedRegex("""<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']""", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
-    private static partial System.Text.RegularExpressions.Regex ImageSource();
+    [GeneratedRegex("""<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']""", RegexOptions.IgnoreCase)]
+    private static partial Regex ImageSource();
 
-    // Encodes a pasted bitmap as a PNG and returns it with its size.
     private static async Task<(byte[] Png, int Width, int Height)> BitmapToPngAsync(RandomAccessStreamReference bitmap)
     {
         using IRandomAccessStreamWithContentType source = await bitmap.OpenReadAsync();

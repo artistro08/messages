@@ -15,27 +15,27 @@ public static class NotificationPolicy
     /// and not muted. The chat on screen stays quiet while the window has focus, unless
     /// <paramref name="notifyForViewedChat"/> is on.
     /// </remarks>
-    /// <param name="e">The message that arrived.</param>
+    /// <param name="arrival">The message that arrived.</param>
     /// <param name="notificationsEnabled">The notifications setting.</param>
     /// <param name="viewedConversationId">The conversation open in the window, or null.</param>
     /// <param name="windowFocused">True when the window has focus.</param>
     /// <param name="notifyForViewedChat">The setting that notifies also for the chat on screen.</param>
     /// <returns>True to show a toast.</returns>
-    public static bool ShouldNotify(MessageArrivedEventArgs e, bool notificationsEnabled, string? viewedConversationId, bool windowFocused, bool notifyForViewedChat)
+    public static bool ShouldNotify(MessageArrivedEventArgs arrival, bool notificationsEnabled, string? viewedConversationId, bool windowFocused, bool notifyForViewedChat)
     {
-        ArgumentNullException.ThrowIfNull(e);
+        ArgumentNullException.ThrowIfNull(arrival);
 
-        if (!notificationsEnabled || e.IsOld || !e.IsNew || e.Message.FromMe || e.Message.Kind == MessageKind.Tombstone)
+        if (!notificationsEnabled || arrival.IsOld || !arrival.IsNew || arrival.Message.FromMe || arrival.Message.Kind == MessageKind.Tombstone)
         {
             return false;
         }
 
-        if (e.Conversation is null || !e.Conversation.IsMainView || e.Conversation.IsMuted)
+        if (arrival.Conversation is not { IsMainView: true, IsMuted: false } conversation)
         {
             return false;
         }
 
-        return notifyForViewedChat || !windowFocused || e.Conversation.Id != viewedConversationId;
+        return notifyForViewedChat || !windowFocused || conversation.Id != viewedConversationId;
     }
 
     /// <summary>

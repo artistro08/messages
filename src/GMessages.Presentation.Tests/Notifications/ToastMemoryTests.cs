@@ -136,7 +136,7 @@ public sealed class ToastMemoryTests
         Assert.IsFalse(memory.FirstShow("m1"));
         memory.RemoveConversation("c1");
         Assert.IsFalse(memory.FirstShow("m1"));
-        Assert.IsFalse(memory.Wake(snoozed), "Opening the chat cancelled the snooze.");
+        Assert.IsFalse(memory.Wake(snoozed), "Opening the chat canceled the snooze.");
 
         memory.Remember(Toast("m2"));
         ShownToast second = memory.Snooze("m2", "c1")!;

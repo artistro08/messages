@@ -20,83 +20,83 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     // each change. A new public property must go here too, and a test checks it.
     internal static readonly (string Name, Func<MessageBubbleViewModel, object?> Get)[] Watched =
     [
-        (nameof(Id), b => b.Id),
-        (nameof(TmpId), b => b.TmpId),
-        (nameof(PartKey), b => b.PartKey),
-        (nameof(ParticipantId), b => b.ParticipantId),
-        (nameof(Text), b => b.Text),
-        (nameof(DisplayText), b => b.DisplayText),
-        (nameof(BodyText), b => b.BodyText),
-        (nameof(HasBodyText), b => b.HasBodyText),
-        (nameof(IsEmojiOnly), b => b.IsEmojiOnly),
-        (nameof(FromMe), b => b.FromMe),
-        (nameof(IsSystemLine), b => b.IsSystemLine),
-        (nameof(SenderName), b => b.SenderName),
-        (nameof(SenderColor), b => b.SenderColor),
-        (nameof(HasSenderName), b => b.HasSenderName),
-        (nameof(IsFirstInGroup), b => b.IsFirstInGroup),
-        (nameof(IsLastInGroup), b => b.IsLastInGroup),
-        (nameof(HasAvatarLane), b => b.HasAvatarLane),
-        (nameof(ShowsAvatar), b => b.ShowsAvatar),
-        (nameof(AvatarInitial), b => b.AvatarInitial),
-        (nameof(AvatarPhotoId), b => b.AvatarPhotoId),
-        (nameof(SentAt), b => b.SentAt),
-        (nameof(Time), b => b.Time),
-        (nameof(Stamp), b => b.Stamp),
-        (nameof(HasStamp), b => b.HasStamp),
-        (nameof(IsTimeShown), b => b.IsTimeShown),
-        (nameof(IsNewest), b => b.IsNewest),
-        (nameof(IsCaptionHidden), b => b.IsCaptionHidden),
-        (nameof(IsFailed), b => b.IsFailed),
-        (nameof(IsSending), b => b.IsSending),
-        (nameof(IsRcs), b => b.IsRcs),
-        (nameof(CanAct), b => b.CanAct),
-        (nameof(ItemTypeName), b => b.ItemTypeName),
-        (nameof(StatusText), b => b.StatusText),
-        (nameof(StatusIcon), b => b.StatusIcon),
-        (nameof(ShowsStatusRow), b => b.ShowsStatusRow),
-        (nameof(ShowsLock), b => b.ShowsLock),
-        (nameof(ShowsSmsLabel), b => b.ShowsSmsLabel),
-        (nameof(ShowsCaptionDot), b => b.ShowsCaptionDot),
-        (nameof(ReadBy), b => b.ReadBy),
-        (nameof(ShowsReadBy), b => b.ShowsReadBy),
-        (nameof(ReactionsText), b => b.ReactionsText),
-        (nameof(HasReactions), b => b.HasReactions),
-        (nameof(MyReaction), b => b.MyReaction),
-        (nameof(HasMyReaction), b => b.HasMyReaction),
-        (nameof(IsGroupChat), b => b.IsGroupChat),
-        (nameof(ReplyToId), b => b.ReplyToId),
-        (nameof(QuoteSender), b => b.QuoteSender),
-        (nameof(QuoteText), b => b.QuoteText),
-        (nameof(HasQuote), b => b.HasQuote),
-        (nameof(QuoteMedia), b => b.QuoteMedia),
-        (nameof(HasQuoteMedia), b => b.HasQuoteMedia),
-        (nameof(ReplyChipText), b => b.ReplyChipText),
-        (nameof(LinkUrl), b => b.LinkUrl),
-        (nameof(Preview), b => b.Preview),
-        (nameof(HasPreview), b => b.HasPreview),
-        (nameof(PreviewFillsBubble), b => b.PreviewFillsBubble),
-        (nameof(PreviewName), b => b.PreviewName),
-        (nameof(Media), b => b.Media),
-        (nameof(HasPhoto), b => b.HasPhoto),
-        (nameof(HasFileCard), b => b.HasFileCard),
-        (nameof(HasVideo), b => b.HasVideo),
-        (nameof(FillsBubble), b => b.FillsBubble),
-        (nameof(HasVoice), b => b.HasVoice),
-        (nameof(HasMediaFile), b => b.HasMediaFile),
-        (nameof(CanOpenMedia), b => b.CanOpenMedia),
-        (nameof(IsMediaWaiting), b => b.IsMediaWaiting),
-        (nameof(HasCopyText), b => b.HasCopyText),
-        (nameof(IsLocalMedia), b => b.IsLocalMedia),
-        (nameof(IsUploading), b => b.IsUploading),
-        (nameof(NotSentText), b => b.NotSentText),
-        (nameof(FileName), b => b.FileName),
-        (nameof(Kind), b => b.Kind),
-        (nameof(PhotoName), b => b.PhotoName),
-        (nameof(VideoName), b => b.VideoName),
+        (nameof(Id), bubble => bubble.Id),
+        (nameof(TmpId), bubble => bubble.TmpId),
+        (nameof(PartKey), bubble => bubble.PartKey),
+        (nameof(ParticipantId), bubble => bubble.ParticipantId),
+        (nameof(Text), bubble => bubble.Text),
+        (nameof(DisplayText), bubble => bubble.DisplayText),
+        (nameof(BodyText), bubble => bubble.BodyText),
+        (nameof(HasBodyText), bubble => bubble.HasBodyText),
+        (nameof(IsEmojiOnly), bubble => bubble.IsEmojiOnly),
+        (nameof(FromMe), bubble => bubble.FromMe),
+        (nameof(IsSystemLine), bubble => bubble.IsSystemLine),
+        (nameof(SenderName), bubble => bubble.SenderName),
+        (nameof(SenderColor), bubble => bubble.SenderColor),
+        (nameof(HasSenderName), bubble => bubble.HasSenderName),
+        (nameof(IsFirstInGroup), bubble => bubble.IsFirstInGroup),
+        (nameof(IsLastInGroup), bubble => bubble.IsLastInGroup),
+        (nameof(HasAvatarLane), bubble => bubble.HasAvatarLane),
+        (nameof(ShowsAvatar), bubble => bubble.ShowsAvatar),
+        (nameof(AvatarInitial), bubble => bubble.AvatarInitial),
+        (nameof(AvatarPhotoId), bubble => bubble.AvatarPhotoId),
+        (nameof(SentAt), bubble => bubble.SentAt),
+        (nameof(Time), bubble => bubble.Time),
+        (nameof(Stamp), bubble => bubble.Stamp),
+        (nameof(HasStamp), bubble => bubble.HasStamp),
+        (nameof(IsTimeShown), bubble => bubble.IsTimeShown),
+        (nameof(IsNewest), bubble => bubble.IsNewest),
+        (nameof(IsCaptionHidden), bubble => bubble.IsCaptionHidden),
+        (nameof(IsFailed), bubble => bubble.IsFailed),
+        (nameof(IsSending), bubble => bubble.IsSending),
+        (nameof(IsRcs), bubble => bubble.IsRcs),
+        (nameof(CanAct), bubble => bubble.CanAct),
+        (nameof(ItemTypeName), bubble => bubble.ItemTypeName),
+        (nameof(StatusText), bubble => bubble.StatusText),
+        (nameof(StatusIcon), bubble => bubble.StatusIcon),
+        (nameof(ShowsStatusRow), bubble => bubble.ShowsStatusRow),
+        (nameof(ShowsLock), bubble => bubble.ShowsLock),
+        (nameof(ShowsSmsLabel), bubble => bubble.ShowsSmsLabel),
+        (nameof(ShowsCaptionDot), bubble => bubble.ShowsCaptionDot),
+        (nameof(ReadBy), bubble => bubble.ReadBy),
+        (nameof(ShowsReadBy), bubble => bubble.ShowsReadBy),
+        (nameof(ReactionsText), bubble => bubble.ReactionsText),
+        (nameof(HasReactions), bubble => bubble.HasReactions),
+        (nameof(MyReaction), bubble => bubble.MyReaction),
+        (nameof(HasMyReaction), bubble => bubble.HasMyReaction),
+        (nameof(IsGroupChat), bubble => bubble.IsGroupChat),
+        (nameof(ReplyToId), bubble => bubble.ReplyToId),
+        (nameof(QuoteSender), bubble => bubble.QuoteSender),
+        (nameof(QuoteText), bubble => bubble.QuoteText),
+        (nameof(HasQuote), bubble => bubble.HasQuote),
+        (nameof(QuoteMedia), bubble => bubble.QuoteMedia),
+        (nameof(HasQuoteMedia), bubble => bubble.HasQuoteMedia),
+        (nameof(ReplyChipText), bubble => bubble.ReplyChipText),
+        (nameof(LinkUrl), bubble => bubble.LinkUrl),
+        (nameof(Preview), bubble => bubble.Preview),
+        (nameof(HasPreview), bubble => bubble.HasPreview),
+        (nameof(PreviewFillsBubble), bubble => bubble.PreviewFillsBubble),
+        (nameof(PreviewName), bubble => bubble.PreviewName),
+        (nameof(Media), bubble => bubble.Media),
+        (nameof(HasPhoto), bubble => bubble.HasPhoto),
+        (nameof(HasFileCard), bubble => bubble.HasFileCard),
+        (nameof(HasVideo), bubble => bubble.HasVideo),
+        (nameof(FillsBubble), bubble => bubble.FillsBubble),
+        (nameof(HasVoice), bubble => bubble.HasVoice),
+        (nameof(HasMediaFile), bubble => bubble.HasMediaFile),
+        (nameof(CanOpenMedia), bubble => bubble.CanOpenMedia),
+        (nameof(IsMediaWaiting), bubble => bubble.IsMediaWaiting),
+        (nameof(HasCopyText), bubble => bubble.HasCopyText),
+        (nameof(IsLocalMedia), bubble => bubble.IsLocalMedia),
+        (nameof(IsUploading), bubble => bubble.IsUploading),
+        (nameof(NotSentText), bubble => bubble.NotSentText),
+        (nameof(FileName), bubble => bubble.FileName),
+        (nameof(Kind), bubble => bubble.Kind),
+        (nameof(PhotoName), bubble => bubble.PhotoName),
+        (nameof(VideoName), bubble => bubble.VideoName),
     ];
 
-    private static readonly PropertyChangedEventArgs[] WatchedArgs = [.. Watched.Select(w => new PropertyChangedEventArgs(w.Name))];
+    private static readonly PropertyChangedEventArgs[] WatchedArgs = [.. Watched.Select(watched => new PropertyChangedEventArgs(watched.Name))];
 
     // The conversation tells which reaction is mine. Null means that it is not known.
     private ConversationInfo? _conversation;
@@ -127,16 +127,16 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     /// <summary>
     /// Creates the bubble from a message.
     /// </summary>
-    /// <param name="m">The message.</param>
+    /// <param name="message">The message.</param>
     /// <param name="conversation">
     /// The conversation of the message, which tells which reaction is mine, or null when not known.
     /// </param>
-    public MessageBubbleViewModel(ChatMessage m, ConversationInfo? conversation = null)
+    public MessageBubbleViewModel(ChatMessage message, ConversationInfo? conversation = null)
     {
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(message);
 
         _conversation = conversation;
-        Fill(m);
+        Fill(message);
     }
 
     /// <inheritdoc />
@@ -521,14 +521,14 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     /// <summary>
     /// Copies new details of the message into the bubble, such as an echo or a status change.
     /// </summary>
-    /// <remarks>An empty ID or temporary ID in <paramref name="m"/> keeps the ID that the bubble has already.</remarks>
-    /// <param name="m">The message.</param>
-    public void Update(ChatMessage m)
+    /// <remarks>An empty ID or temporary ID in <paramref name="message"/> keeps the ID that the bubble has already.</remarks>
+    /// <param name="message">The message.</param>
+    public void Update(ChatMessage message)
     {
-        ArgumentNullException.ThrowIfNull(m);
+        ArgumentNullException.ThrowIfNull(message);
 
         object?[]? before = Snapshot();
-        Fill(m);
+        Fill(message);
         RaiseChanges(before);
     }
 
@@ -670,7 +670,7 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
         List<(string Emoji, string Name)> rows = [];
         foreach (string emoji in ChatFormat.RankedEmoji(_reactions))
         {
-            foreach (string participantId in _reactions.Where(r => r.Emoji == emoji).SelectMany(r => r.ParticipantIds))
+            foreach (string participantId in _reactions.Where(reaction => reaction.Emoji == emoji).SelectMany(reaction => reaction.ParticipantIds))
             {
                 string name = _conversation?.IsMine(participantId) == true
                     ? ChatCopy.You
@@ -685,8 +685,8 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
         return rows;
     }
 
-    private static string NameOf(ParticipantInfo? p) =>
-        ChatFormat.SenderName(p) is { Length: > 0 } name ? name : p?.Number ?? string.Empty;
+    private static string NameOf(ParticipantInfo? participant) =>
+        ChatFormat.SenderName(participant) is { Length: > 0 } name ? name : participant?.Number ?? string.Empty;
 
     // A bubble made before the store had its conversation learns which reaction is mine.
     internal void SetConversation(ConversationInfo? conversation)
@@ -749,14 +749,13 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
         RaiseChanges(before);
     }
 
-
     // The quote shows text-style emoji in color, as the bubble does. Quoted media shows its label in place of the text,
     // with its thumbnail. The same media again changes nothing, also when an update brings it as a new part.
     internal void SetQuote(string sender, string text, MediaPart? media = null)
     {
         string shown = media is null ? ChatFormat.WithColorEmoji(text) : ChatFormat.MediaLabel(media);
         bool same    = media is null ? QuoteMedia is null
-            : QuoteMedia is { } q && q.MediaId == media.MediaId && q.ThumbnailId == media.ThumbnailId && q.Kind == media.Kind && q.Name == media.Name;
+            : QuoteMedia is { } quoted && quoted.MediaId == media.MediaId && quoted.ThumbnailId == media.ThumbnailId && quoted.Kind == media.Kind && quoted.Name == media.Name;
         if (QuoteSender == sender && QuoteText == shown && same)
         {
             return;
@@ -836,40 +835,41 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
         }
     }
 
-    private void Fill(ChatMessage m)
+    private void Fill(ChatMessage message)
     {
-        Id            = m.Id.Length > 0 ? m.Id : Id;
-        TmpId         = m.TmpId.Length > 0 ? m.TmpId : TmpId;
-        ParticipantId = m.ParticipantId;
-        Text          = ChatFormat.ShownText(m);
+        bool hasMedia = message.Media is not null;
+        Id            = message.Id.Length > 0 ? message.Id : Id;
+        TmpId         = message.TmpId.Length > 0 ? message.TmpId : TmpId;
+        ParticipantId = message.ParticipantId;
+        Text          = ChatFormat.ShownText(message);
         DisplayText   = ChatFormat.WithColorEmoji(Text);
-        FromMe        = m.FromMe;
-        SentAt        = m.Time;
-        Time          = m.Time.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
-        IsFailed      = m.IsFailed;
-        IsSending     = m.Status == MessageStatusType.OutgoingSending;
-        Status        = m.Status;
-        IsSystemLine  = m.Kind == MessageKind.Tombstone;
-        IsRcs         = m.IsRcs;
-        ReactionsText = ChatFormat.ReactionSummary(m.Reactions);
-        _reactions    = m.Reactions;
+        FromMe        = message.FromMe;
+        SentAt        = message.Time;
+        Time          = message.Time.ToLocalTime().ToString("t", CultureInfo.CurrentCulture);
+        IsFailed      = message.IsFailed;
+        IsSending     = message.Status == MessageStatusType.OutgoingSending;
+        Status        = message.Status;
+        IsSystemLine  = message.Kind == MessageKind.Tombstone;
+        IsRcs         = message.IsRcs;
+        ReactionsText = ChatFormat.ReactionSummary(message.Reactions);
+        _reactions    = message.Reactions;
         MyReaction    = FindMyReaction();
-        ReplyToId     = m.ReplyToId;
-        _link         = m.Kind == MessageKind.Text ? LinkPreviewer.FirstTextLink(m.Text) : null;
+        ReplyToId     = message.ReplyToId;
+        _link         = message.Kind == MessageKind.Text ? LinkPreviewer.FirstTextLink(message.Text) : null;
         LinkUrl       = _link?.Url;
         Preview       = Preview?.Url == LinkUrl ? Preview : null;
-        _message      = m;
-        Kind          = m.Kind;
-        Media         = KeepSent(m.Media, Media) ?? KeepSize(m.Media, Media);
-        HasPhoto      = m.Media is not null && m.Kind == MessageKind.Photo;
-        HasVideo      = m.Media is not null && m.Kind == MessageKind.Video;
-        HasFileCard   = m.Media is not null && m.Kind == MessageKind.File;
-        HasVoice      = m.Media is not null && m.Kind == MessageKind.Audio;
-        HasCopyText   = m.Media is null || m.Text.Length > 0;
-        IsEmojiOnly   = m.Kind == MessageKind.Text && !HasQuote && ChatFormat.IsEmojiOnly(Text);
+        _message      = message;
+        Kind          = message.Kind;
+        Media         = KeepSent(message.Media, Media) ?? KeepSize(message.Media, Media);
+        HasPhoto      = hasMedia && message.Kind == MessageKind.Photo;
+        HasVideo      = hasMedia && message.Kind == MessageKind.Video;
+        HasFileCard   = hasMedia && message.Kind == MessageKind.File;
+        HasVoice      = hasMedia && message.Kind == MessageKind.Audio;
+        HasCopyText   = !hasMedia || message.Text.Length > 0;
+        IsEmojiOnly   = message.Kind == MessageKind.Text && !HasQuote && ChatFormat.IsEmojiOnly(Text);
 
         // A photo, card or voice message shows only its caption under it, not the kind label.
-        BodyText      = HasMediaFile && m.Text.Length == 0 ? string.Empty : BodyOf(Text, DisplayText, _link, Preview);
+        BodyText      = HasMediaFile && message.Text.Length == 0 ? string.Empty : BodyOf(Text, DisplayText, _link, Preview);
     }
 
     // The echo of a photo sent from here can first carry only a small preview. The bubble then keeps the sent bytes, so
@@ -893,13 +893,13 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     // join with nothing: "see https://x.com, ok" reads "see, ok".
     private static string BodyOf(string text, string displayText, TextLink? link, LinkPreview? preview)
     {
-        if (preview is null || link is not { } l)
+        if (preview is null || link is not { } cardLink)
         {
             return displayText;
         }
 
-        string before = text[..l.Start].TrimEnd(' ', '\t');
-        string after  = text[(l.Start + l.Length)..].TrimStart(' ', '\t');
+        string before = text[..cardLink.Start].TrimEnd(' ', '\t');
+        string after  = text[(cardLink.Start + cardLink.Length)..].TrimStart(' ', '\t');
         bool lineEnd  = before.EndsWith('\n');
         bool lineNew  = after.StartsWith('\n') || after.StartsWith("\r\n", StringComparison.Ordinal);
 
@@ -914,5 +914,5 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     }
 
     private string? FindMyReaction() =>
-        _reactions.FirstOrDefault(r => r.ParticipantIds.Any(id => _conversation?.IsMine(id) == true))?.Emoji;
+        _reactions.FirstOrDefault(reaction => reaction.ParticipantIds.Any(id => _conversation?.IsMine(id) == true))?.Emoji;
 }

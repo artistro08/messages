@@ -173,6 +173,9 @@ public static class ChatCopy
     // The owner wrote the Go button of Start Chat. It must stay verbatim.
     public const string StartChatGo = "Start Chat";
 
+    // The owner chose the screen reader name of the Start Chat search box.
+    public const string StartChatQuery = "Search contacts";
+
     // The controller wrote the failure of Start Chat for R11. The owner can edit it.
     public const string StartFailed = "Couldn't start this conversation. Try again.";
 

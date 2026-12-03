@@ -111,7 +111,6 @@
             </MenuFlyoutItem>
         </MenuFlyout>
 
-        <!-- A link preview card opens this menu with Copy link in place of the bubble menu. -->
         <MenuFlyout x:Name="PreviewMenu">
             <MenuFlyoutItem
                 AutomationProperties.AutomationId="Preview.CopyLink"
@@ -186,7 +185,6 @@
                 <FontIcon FontSize="16" Glyph="{x:Bind local:ChatPane.MuteGlyph(Chat.IsMuted), Mode=OneWay, FallbackValue=''}" />
             </Button>
 
-            <!-- The ⋮ has the style of the ⋮ of a list row. -->
             <Button
                 x:Name="MoreButton"
                 Grid.Column="3"
@@ -320,7 +318,6 @@
             </ListView.ItemTemplate>
         </ListView>
 
-        <!-- This ring shows while the history loads with nothing in the cache to show yet. -->
         <muxc:ProgressRing
             Grid.Row="1"
             HorizontalAlignment="Center"
@@ -328,7 +325,6 @@
             AutomationProperties.AutomationId="Chat.Loading"
             IsActive="{x:Bind Chat.IsLoadingHistory, Mode=OneWay, FallbackValue=False}" />
 
-        <!-- A ring in a small raised circle shows at the top while older messages load. -->
         <Border
             Grid.Row="1"
             AutomationProperties.AutomationId="Chat.TopRing"
@@ -418,7 +414,6 @@
             Orientation="Horizontal"
             Spacing="8"
             Visibility="{x:Bind Chat.IsTyping, Mode=OneWay, FallbackValue=Collapsed}">
-            <!-- The avatar has the same 28 px as on received bubbles, centered on the bubble of the dots. -->
             <Viewbox
                 Width="28"
                 Height="28"
@@ -470,7 +465,6 @@
         <!-- The note for a refused file, the reply chip and the attachment chips sit over the message box. They
              stack and join the top of the message box as 1 control. -->
         <StackPanel Grid.Row="3">
-            <!-- The note shows over the chips when the pane refused a picked file. -->
             <TextBlock
                 Margin="12,8,12,0"
                 AutomationProperties.AutomationId="Chat.AttachError"
@@ -756,7 +750,6 @@
                 VerticalAlignment="Bottom"
                 Orientation="Horizontal">
 
-                <!-- This button opens the emoji panel of Windows, as Ctrl + Shift + e does. -->
                 <Button
                     Width="32"
                     Height="32"
@@ -771,8 +764,6 @@
                         Glyph="&#xE76E;" />
                 </Button>
 
-                <!-- The paperclip opens the file picker for any files, as Ctrl + Shift + a does. Ctrl + Shift + p
-                     opens it for photos. -->
                 <Button
                     Width="32"
                     Height="32"

@@ -17,11 +17,7 @@ public sealed class ChatStoreTests
 {
     private static readonly CancellationToken Ct = CancellationToken.None;
 
-    // =========================================================================
-    // RIG
-    // =========================================================================
-
-    // This is the default message time of Msg. It makes the default messages recent.
+    // The default message time of Msg. It makes the default messages recent.
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_761_700_000);
 
     private sealed class Rig : IDisposable
@@ -85,10 +81,6 @@ public sealed class ChatStoreTests
         m.MessageInfo.Add(new MessageInfo { MessageContent = new MessageContent { Content = text } });
         return m;
     }
-
-    // =========================================================================
-    // LIVE EVENTS
-    // =========================================================================
 
     [TestMethod]
     public async Task LiveConversationUpdated_UpdatesCacheAndRaises()
@@ -400,10 +392,6 @@ public sealed class ChatStoreTests
         Assert.AreEqual(1, count);
     }
 
-    // =========================================================================
-    // MESSAGE CACHE
-    // =========================================================================
-
     private static ListMessagesResponse PageOf(params Message[] oldestFirst)
     {
         var page = new ListMessagesResponse();
@@ -670,10 +658,6 @@ public sealed class ChatStoreTests
         await rig.Store.Media.GetAsync(part, thumbnail: false, Ct);
         Assert.HasCount(2, rig.Client.DownloadCalls);
     }
-
-    // =========================================================================
-    // DATABASE
-    // =========================================================================
 
     /// <summary>
     /// Saved conversations fill the cache, so that the list shows at once after a restart. The load raises no event.
@@ -1062,10 +1046,6 @@ public sealed class ChatStoreTests
         Assert.IsTrue(got.IsNew);
     }
 
-    // =========================================================================
-    // SENDING
-    // =========================================================================
-
     private static SIMCard Sim(string participantId, string payload)
     {
         var data = new SIMData { SIMPayload = new SIMPayload { Two = 7, SIMNumber = payload.Length } };
@@ -1249,10 +1229,6 @@ public sealed class ChatStoreTests
         Assert.AreEqual("c1", rig.Client.Typing.Single().ConversationId);
         Assert.AreEqual(2, rig.Client.Typing.Single().Sim?.SIMNumber);
     }
-
-    // =========================================================================
-    // CONVERSATION ACTIONS
-    // =========================================================================
 
     private static Participant Person(string id, string number, bool isMe = false, bool isVisible = true) =>
         new() { ID = new SmallInfo { ParticipantID = id, Number = number }, IsMe = isMe, IsVisible = isVisible };
@@ -1569,10 +1545,6 @@ public sealed class ChatStoreTests
         Assert.IsFalse(rig.Store.Find("c1")?.IsMuted);
     }
 
-    // =========================================================================
-    // LOADING AND CONNECTION
-    // =========================================================================
-
     [TestMethod]
     public void NotConnected_RequireClientThrowsMessagingUnavailable()
     {
@@ -1843,10 +1815,6 @@ public sealed class ChatStoreTests
         Assert.AreEqual(2, threads.Count);
         Assert.IsTrue(threads.All(t => t == ui.ThreadId));
     }
-
-    // =========================================================================
-    // ENCRYPTION, LOOKUP AND TYPING
-    // =========================================================================
 
     private static Message Tomb(string id, string conversationId, MessageStatusType status, long ts) =>
         new() { MessageID = id, ConversationID = conversationId, Timestamp = ts, MessageStatus = new MessageStatus { Status = status } };

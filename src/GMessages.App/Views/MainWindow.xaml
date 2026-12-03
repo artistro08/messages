@@ -7,10 +7,7 @@
     xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     FontFamily="{ThemeResource ContentControlThemeFontFamily}">
 
-    <!-- The window itself draws the Mica through DWM, so nothing here paints a background. See XamlWindow. The font
-         of App.xaml with the Fluent emoji passes down to all unstyled text. -->
-
-
+    <!-- The window draws the Mica through DWM, so nothing here paints a background. See XamlWindow. -->
     <Grid
         x:Name="RootGrid"
         PreviewKeyDown="OnRootPreviewKeyDown">
@@ -19,26 +16,16 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- The title bar shows ☰ on the left. On Settings and Spam & blocked, Back of the title bar takes its place.
-             The code sets the title. The profile picture sits beside the caption buttons. It shows the photo of the
-             owner, else the default glyph. The bar is 48 px tall like the caption buttons, and the window asks for
-             that in code. ☰ and the profile hide while pairing. ☰ and Back are buttons of the title bar itself, as in
-             the WinUI Gallery. They have the spacing, the hover and press fills and the animated icons of Windows.
-             The lines squeeze, and the arrow nudges. WinUI 2.8 has no TitleBar, so controls:TitleBar rebuilds the
-             TitleBar of WinUI 3 and draws the caption buttons. The layout comes from Leaf Calendar. The content fills
-             the space up to the caption buttons, with a narrow drag strip. -->
+        <!-- WinUI 2.8 has no TitleBar, so controls:TitleBar rebuilds the TitleBar of WinUI 3 and draws the caption
+             buttons. -->
         <controls:TitleBar
             x:Name="AppTitleBar"
             AutomationProperties.AutomationId="Main.TitleBar"
             BackRequested="OnTitleBarBackRequested"
             PaneToggleRequested="OnPaneToggleRequested">
 
-            <!-- The profile button opens Archived, Spam & blocked, Settings and Unpair. It shows only the picture, with
-                 no hover or pressed background. It sits at the right end of the content of the title bar. The content
-                 fills the space up to the caption buttons. Thus the button moves with the window edge in the same
-                 layout pass, as in Leaf Calendar. Only the picture takes clicks, and the empty content around it drags
-                 the window. The icon button style has a clear 1 px border, and the button adds 7 px padding. Thus
-                 the picture stays 8 px from each side, where it sat before. -->
+            <!-- The content fills the space up to the caption buttons, so the button moves with the window edge in the
+                 same layout pass. The 1 px style border plus 7 px padding keeps the picture 8 px from each side. -->
             <controls:TitleBar.MainContent>
                 <Grid x:Name="TitleBarContent">
                     <Button
@@ -92,7 +79,6 @@
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
 
-                                <!-- Quit shows only with the tray icon off. Otherwise the menu of the tray quits. -->
                                 <MenuFlyoutItem
                                     AutomationProperties.AutomationId="Main.Profile.Quit"
                                     Click="OnQuitClick"
@@ -109,11 +95,8 @@
             </controls:TitleBar.MainContent>
         </controls:TitleBar>
 
-        <!-- The code puts the pairing steps in the body until pairing ends, then the chats. -->
         <Border x:Name="BodyHost" Grid.Row="1" />
 
-        <!-- The open settings page covers the whole body and enters with the standard page entrance. Back of the
-             title bar closes it through the code. -->
         <Border x:Name="SettingsHost" Grid.Row="1">
             <Border.ChildTransitions>
                 <TransitionCollection>
@@ -122,12 +105,8 @@
             </Border.ChildTransitions>
         </Border>
 
-        <!-- The photo viewer shows a clicked photo over the whole window, the title bar row included. Its toolbar
-             sits in that row. -->
         <controls:PhotoViewer x:Name="PhotoViewer" Grid.RowSpan="2" />
 
-        <!-- The download confirmation shows "Saved to Downloads" with Show in folder, at the bottom over everything.
-             It closes itself after a few seconds. -->
         <muxc:InfoBar
             x:Name="DownloadedBar"
             Grid.Row="1"
@@ -148,7 +127,6 @@
 
         <controls:UnpairDialog x:Name="UnpairDialog" Grid.Row="1" />
 
-        <!-- Ctrl + ? opens the shortcut help. -->
         <local:ShortcutHelpDialog x:Name="ShortcutDialog" Grid.Row="1" />
     </Grid>
 </UserControl>

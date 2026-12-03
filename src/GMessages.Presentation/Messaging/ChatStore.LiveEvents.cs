@@ -6,9 +6,6 @@ namespace GMessages.Presentation.Messaging;
 /// <summary>
 /// Turns the live events of the phone into chat events: a message, a typing line, a conversation change or the battery.
 /// </summary>
-/// <remarks>
-/// This part of <see cref="ChatStore"/> holds the live events. ChatStore.cs holds the other members.
-/// </remarks>
 public sealed partial class ChatStore
 {
     // HandleEventAsync logs its own failures, so nothing waits for the task.
@@ -87,16 +84,15 @@ public sealed partial class ChatStore
             return;
         }
 
-        ParticipantInfo? who = conversation.Participants.FirstOrDefault(p => p.Number == number);
-        if (who is null)
+        ParticipantInfo? typist = conversation.Participants.FirstOrDefault(p => p.Number == number);
+        if (typist is null)
         {
             return;
         }
 
-        TypingChanged?.Invoke(this, new TypingEventArgs(conversation.Id, who.Id, data.Type == TypingTypes.StartedTyping));
+        TypingChanged?.Invoke(this, new TypingEventArgs(conversation.Id, typist.Id, data.Type == TypingTypes.StartedTyping));
     }
 
-    // Raises MessageArrived with the conversation from the cache. On a cache miss, it fetches the conversation first.
     private async Task HandleMessageAsync(MessageReceived received)
     {
         ChatMessage message = ChatMessage.From(received.Message);
@@ -131,13 +127,13 @@ public sealed partial class ChatStore
         // not carry into the next count. The store already showed that update, so a pinned tile reads the count again
         // below, also when nothing else changed. A system line, such as a join or a chat creation, is not from me. It
         // is also not something to read, so it never counts.
-        bool receivedNew           = isNew && !message.FromMe && message.Kind != MessageKind.Tombstone;
-        ConversationInfo? unreadIn = receivedNew && Find(message.ConversationId) is { Unread: true } found ? found : null;
-        bool counted               = unreadIn is not null;
-        bool shown                 = false;
-        if (unreadIn is not null)
+        bool receivedNew                     = isNew && !message.FromMe && message.Kind != MessageKind.Tombstone;
+        ConversationInfo? unreadConversation = receivedNew && Find(message.ConversationId) is { Unread: true } found ? found : null;
+        bool counted                         = unreadConversation is not null;
+        bool shown                           = false;
+        if (unreadConversation is not null)
         {
-            string text = ChatFormat.UnreadLine(unreadIn, message);
+            string text = ChatFormat.UnreadLine(unreadConversation, message);
             _unreadTexts.AddOrUpdate(message.ConversationId, [text], (_, texts) => texts.Add(text));
         }
 
@@ -152,40 +148,37 @@ public sealed partial class ChatStore
 
         ConversationInfo? conversation = Find(message.ConversationId);
 
-        // A live message newer than the last message of the cached conversation moves the conversation to the top at
-        // once. The list sorts by this time. This applies to sent and received messages, because Google does not always
-        // send the conversation update.
-        // For a received message, the update usually comes first with its snippet. For a message of mine, the update
-        // often never came, and the row kept the old snippet. Thus my message brings its own snippet. A system line
-        // keeps the old snippet.
-        // A received message turns the chat unread. When it comes before the update, the cached copy is still read.
-        // Raising that read copy dismisses the toast of this message. Only a new message turns the chat unread. The
-        // phone sends a read message again as a status update. The whole-second time of an MMS can sit 1 ms past the
-        // time of its conversation. Without this rule, a chat read on the phone turns unread again.
-        // When the update comes, it replaces this copy. A conversation that the code below fetches is already current.
-        // The status of the message becomes the newest status. Thus a chat with only its created line shows when a
-        // message lands in it, see ConversationInfo.IsEmpty. That message also brings its snippet, mine or not. Thus
-        // the row does not show the snippet of the created line until the update.
+        // A live message newer than the cached conversation moves it to the top at once, because Google does not
+        // always send the conversation update. When the update comes, it replaces this copy.
+        // Only a new received message turns the chat unread. The phone sends a read message again as a status update,
+        // and the whole-second time of an MMS can sit 1 ms past the time of its conversation. Without this rule, a chat
+        // read on the phone turns unread again. If the message comes before the update, raising the read copy
+        // dismisses the toast of this message.
+        // The status of the message becomes the newest status, so a chat with only its created line shows when a
+        // message lands in it, see ConversationInfo.IsEmpty.
         if (!received.IsOld && conversation is not null && message.Time > conversation.LastMessageTime)
         {
             bool bringsSnippet = (message.FromMe || conversation.IsEmpty) && message.Kind is not (MessageKind.Tombstone or MessageKind.Other);
-            conversation       = bringsSnippet
-                ? conversation with
+            conversation       = conversation with
+            {
+                LastMessageTime     = message.Time,
+                Unread              = conversation.Unread || receivedNew,
+                LatestMessageStatus = message.Status,
+            };
+
+            // The update for my message often never comes, so my message brings its own snippet. A message in an
+            // empty chat also brings it, so the row does not show the created line. A system line keeps the old one.
+            if (bringsSnippet)
+            {
+                conversation = conversation with
                 {
-                    LastMessageTime     = message.Time,
-                    Unread              = conversation.Unread || receivedNew,
-                    Snippet             = message.Text,
-                    SnippetFromMe       = message.FromMe,
-                    SnippetMedia        = message.Media is { } snippetMedia ? ChatFormat.MediaLabel(snippetMedia) : string.Empty,
-                    LatestMessageId     = message.Id,
-                    LatestMessageStatus = message.Status,
-                }
-                : conversation with
-                {
-                    LastMessageTime     = message.Time,
-                    Unread              = conversation.Unread || receivedNew,
-                    LatestMessageStatus = message.Status,
+                    Snippet         = message.Text,
+                    SnippetFromMe   = message.FromMe,
+                    SnippetMedia    = message.Media is { } snippetMedia ? ChatFormat.MediaLabel(snippetMedia) : string.Empty,
+                    LatestMessageId = message.Id,
                 };
+            }
+
             if (Upsert(conversation))
             {
                 ConversationChanged?.Invoke(this, conversation);

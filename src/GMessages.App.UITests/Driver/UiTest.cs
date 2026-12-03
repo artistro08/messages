@@ -136,9 +136,9 @@ public abstract class UiTest
         try
         {
             var walker = App.Automation.TreeWalkerFactory.GetControlViewWalker();
-            for (AutomationElement? e = App.Automation.FocusedElement(); e is not null && ids.Count < 50; e = walker.GetParent(e))
+            for (AutomationElement? element = App.Automation.FocusedElement(); element is not null && ids.Count < 50; element = walker.GetParent(element))
             {
-                ids.Add(e.Properties.AutomationId.ValueOrDefault ?? "");
+                ids.Add(element.Properties.AutomationId.ValueOrDefault ?? "");
             }
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or FlaUI.Core.Exceptions.ElementNotAvailableException)
@@ -159,8 +159,55 @@ public abstract class UiTest
     {
         App.WaitForWindow(AppInfo.WindowTitle, AppDriver.DefaultTimeout).SetForeground();
         Thread.Sleep(500);
-        using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(spot);
+        return PixelAt(spot.X, spot.Y);
+    }
+
+    /// <summary>
+    /// Reads one screen pixel now.
+    /// </summary>
+    /// <param name="x">The x of the pixel, in screen pixels.</param>
+    /// <param name="y">The y of the pixel, in screen pixels.</param>
+    /// <returns>The color of the pixel.</returns>
+    protected static System.Drawing.Color PixelAt(int x, int y)
+    {
+        using FlaUI.Core.Capturing.CaptureImage capture = FlaUI.Core.Capturing.Capture.Rectangle(new System.Drawing.Rectangle(x, y, 1, 1));
         return capture.Bitmap.GetPixel(0, 0);
+    }
+
+    /// <summary>
+    /// Invokes the control with the given AutomationId.
+    /// </summary>
+    /// <param name="automationId">The AutomationId, such as <c>Chat.More</c>.</param>
+    protected void Invoke(string automationId) => App.Find(automationId).Patterns.Invoke.Pattern.Invoke();
+
+    /// <summary>
+    /// Waits for a button of a dialog and returns it.
+    /// </summary>
+    /// <param name="dialog">The dialog.</param>
+    /// <param name="name">The text of the button.</param>
+    /// <returns>The button.</returns>
+    protected static AutomationElement DialogButton(AutomationElement dialog, string name)
+    {
+        AutomationElement? button = null;
+        Wait.Until(() => (button = AppDriver.Search(dialog, e => e.ControlType == ControlType.Button && AppDriver.SafeName(e) == name)) is not null,
+            AppDriver.DefaultTimeout, () => $"The dialog has no '{name}' button.");
+        return button!;
+    }
+
+    /// <summary>
+    /// Asserts that the message list sits on its newest message. The list must be less than 1 px short of its end,
+    /// so no bottom fade or arrow shows.
+    /// </summary>
+    /// <param name="what">The action that moved the list. The failure message names it.</param>
+    protected void AssertAtNewest(string what)
+    {
+        AutomationElement list = App.Find("Chat.Messages");
+        var scroll             = list.Patterns.Scroll.Pattern;
+        double viewSize        = scroll.VerticalViewSize.ValueOrDefault;
+        double viewport        = list.BoundingRectangle.Height;
+        double scrollable      = viewSize is > 0 and < 100 ? viewport * 100 / viewSize - viewport : 0;
+        double shortBy         = (100 - scroll.VerticalScrollPercent.ValueOrDefault) / 100 * scrollable;
+        Assert.IsTrue(shortBy < 1, $"{what} left the list {shortBy:0.0} px short of the newest message.");
     }
 
     /// <summary>
@@ -190,10 +237,11 @@ public abstract class UiTest
     /// <summary>
     /// Tells whether 2 screen pixels have the same color, within 2 levels for each channel.
     /// </summary>
-    /// <param name="a">The first color.</param>
-    /// <param name="b">The second color.</param>
+    /// <param name="first">The first color.</param>
+    /// <param name="second">The second color.</param>
     /// <returns>True when the colors match.</returns>
-    protected static bool Near(System.Drawing.Color a, System.Drawing.Color b) => Math.Abs(a.R - b.R) <= 2 && Math.Abs(a.G - b.G) <= 2 && Math.Abs(a.B - b.B) <= 2;
+    protected static bool Near(System.Drawing.Color first, System.Drawing.Color second) =>
+        Math.Abs(first.R - second.R) <= 2 && Math.Abs(first.G - second.G) <= 2 && Math.Abs(first.B - second.B) <= 2;
 
     /// <summary>
     /// Closes the main window with its close button and waits until it is gone.

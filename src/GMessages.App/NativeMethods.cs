@@ -40,7 +40,6 @@ internal static class NativeMethods
     public const int MDT_EFFECTIVE_DPI         = 0;
     public const int SM_CXSMICON               = 49;
 
-    // ShowWindow restores a minimized window to its last size and place with this command.
     public const int SW_RESTORE = 9;
 
     // SendInput sends keyboard input and key-up events. The Windows key and the period open the emoji panel. The app
