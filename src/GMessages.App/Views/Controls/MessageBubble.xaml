@@ -639,9 +639,9 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- While the preview card shows, the text omits the link of the card. See
-                                     Bubble.BodyText. A message that was only the link shows the card alone. The BigEmoji state
-                                     shows emoji alone big. -->
+                                <!-- The text keeps its links over the preview card. A message that is only the link
+                                     shows the card alone. See Bubble.BodyText. The BigEmoji state shows emoji alone
+                                     big. -->
                                 <Grid
                                     Margin="{x:Bind local:MessageBubble.CaptionMargin(Bubble.FillsBubble), Mode=OneWay}"
                                     Visibility="{x:Bind Bubble.HasBodyText, Mode=OneWay, FallbackValue=Collapsed}">
@@ -983,20 +983,39 @@
                          the time Caption.{id}. On my bubble, the delivery icon follows. The icon is a stopwatch while
                          sending and a check in a ring when sent. It is 2 checks in rings when delivered and 2 filled
                          circles when read. In an encrypted chat, the lock follows. The icon is drawn, not text. Its
-                         name Status.{id} is "Sent", "Delivered" or "Read" for screen readers. -->
+                         name Status.{id} is "Sent", "Delivered" or "Read" for screen readers. Each item after the time
+                         sets its own 4 px gap in its left margin, not the Spacing of the row, so a hidden item adds no
+                         gap. Issue #71. -->
                     <StackPanel
                         x:Name="StatusRow"
                         x:Load="{x:Bind Bubble.ShowsStatusRow, Mode=OneWay, FallbackValue=False}"
                         HorizontalAlignment="Right"
-                        Orientation="Horizontal"
-                        Spacing="4">
+                        Orientation="Horizontal">
+
+                        <!-- The status words sit over the time, so they take no slot of their own in the row. -->
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="{x:Bind local:MessageBubble.PartIdOf('Caption.', Bubble.PartKey), Mode=OneWay}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind Bubble.Time, Mode=OneWay}" />
+
+                            <!-- This element gives the status words to screen readers and the tests. It draws
+                                 nothing. It has no width and the caption style, so it does not change the size of
+                                 the time or cover it. -->
+                            <TextBlock
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                IsHitTestVisible="False"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                AutomationProperties.AccessibilityView="Content"
+                                AutomationProperties.AutomationId="{x:Bind local:MessageBubble.PartIdOf('Status.', Bubble.PartKey), Mode=OneWay}"
+                                AutomationProperties.LiveSetting="Polite"
+                                AutomationProperties.Name="{x:Bind Bubble.StatusText, Mode=OneWay, FallbackValue=''}" />
+                        </Grid>
                         <TextBlock
-                            VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="{x:Bind local:MessageBubble.PartIdOf('Caption.', Bubble.PartKey), Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="{x:Bind Bubble.Time, Mode=OneWay}" />
-                        <TextBlock
+                            Margin="4,0,0,0"
                             VerticalAlignment="Center"
                             AutomationProperties.AccessibilityView="Raw"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -1006,8 +1025,12 @@
 
                         <!-- The delivery icons of the owner come from Assets/Status/*.svg and are 12 px tall. Each path
                              is the own path of the SVG on a canvas of its view box. The own transforms of the SVG place
-                             it. The matrices of its 2 groups fold into 1 scale and offset. -->
-                        <Grid VerticalAlignment="Center">
+                             it. The matrices of its 2 groups fold into 1 scale and offset. With no icon, as on a
+                             received or SMS bubble, the slot collapses and adds no gap. -->
+                        <Grid
+                            Margin="4,0,0,0"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind local:MessageBubble.ShownFor(Bubble.StatusIcon, '1234'), Mode=OneWay, FallbackValue=Collapsed}">
 
                             <!-- Sending shows a stopwatch. -->
                             <Viewbox
@@ -1076,14 +1099,6 @@
                                     </Path>
                                 </Canvas>
                             </Viewbox>
-
-                            <!-- This element gives the status words to screen readers and the tests. It draws
-                                 nothing. -->
-                            <TextBlock
-                                AutomationProperties.AccessibilityView="Content"
-                                AutomationProperties.AutomationId="{x:Bind local:MessageBubble.PartIdOf('Status.', Bubble.PartKey), Mode=OneWay}"
-                                AutomationProperties.LiveSetting="Polite"
-                                AutomationProperties.Name="{x:Bind Bubble.StatusText, Mode=OneWay, FallbackValue=''}" />
                         </Grid>
 
                         <!-- The SMS label Sms.{id} takes the place of the delivery icon for a message sent as SMS or
@@ -1091,6 +1106,7 @@
                         <TextBlock
                             x:Name="StatusSms"
                             x:Load="{x:Bind Bubble.ShowsSmsLabel, Mode=OneWay, FallbackValue=False}"
+                            Margin="4,0,0,0"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="{x:Bind local:MessageBubble.PartIdOf('Sms.', Bubble.PartKey), Mode=OneWay}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -1101,6 +1117,7 @@
                         <FontIcon
                             x:Name="StatusLock"
                             x:Load="{x:Bind Bubble.ShowsLock, Mode=OneWay, FallbackValue=False}"
+                            Margin="4,0,0,0"
                             VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind local:MessageBubble.EncryptedText}"
                             FontSize="12"

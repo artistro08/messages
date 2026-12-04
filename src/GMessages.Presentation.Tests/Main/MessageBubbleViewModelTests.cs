@@ -76,17 +76,23 @@ public sealed class MessageBubbleViewModelTests
         Assert.IsNull(new MessageBubbleViewModel(Message("no link here")).LinkUrl);
     }
 
+    /// <summary>
+    /// The card shows alone only for a message that is the link alone. Text around the link keeps the whole message,
+    /// link included. Issue #72.
+    /// </summary>
     [TestMethod]
-    [DataRow("check this https://x.com", "check this", DisplayName = "A link at the end")]
-    [DataRow("see https://x.com/a today", "see today", DisplayName = "A link in the middle")]
+    [DataRow("check this https://x.com", "check this https://x.com", DisplayName = "A link at the end")]
+    [DataRow("see https://x.com/a today", "see https://x.com/a today", DisplayName = "A link in the middle")]
     [DataRow("https://x.com", "", DisplayName = "Only a link")]
-    [DataRow("go to https://www.x.com/page now", "go to now", DisplayName = "A www. link")]
-    [DataRow("www.y.com or https://x.com", "www.y.com or", DisplayName = "A bare www. link before it stays")]
-    [DataRow("https://x.com and https://y.com", "and https://y.com", DisplayName = "Two links, only the first goes")]
-    [DataRow("see https://x.com, ok", "see, ok", DisplayName = "Punctuation after it")]
-    [DataRow("top\nhttps://x.com\nbottom", "top\nbottom", DisplayName = "A line of its own leaves no blank line")]
-    [DataRow("top https://x.com\nbottom", "top\nbottom", DisplayName = "At a line's end")]
-    public void BodyText_WithPreview_DropsTheLink(string text, string expected)
+    [DataRow(" https://x.com\n", "", DisplayName = "Only a link, with space around it")]
+    [DataRow("\r\nhttps://www.x.com/a\r\n", "", DisplayName = "Only a www. link, with line breaks around it")]
+    [DataRow("https://x.com/page.", "", DisplayName = "Only a link, with a period after it")]
+    [DataRow("(https://x.com)", "", DisplayName = "Only a link, in brackets")]
+    [DataRow("​https://x.com", "", DisplayName = "Only a link, after a zero-width space")]
+    [DataRow("https://x.com and https://y.com", "https://x.com and https://y.com", DisplayName = "Two links")]
+    [DataRow("see https://x.com, ok", "see https://x.com, ok", DisplayName = "Punctuation after it")]
+    [DataRow("top\nhttps://x.com\nbottom", "top\nhttps://x.com\nbottom", DisplayName = "A line of its own")]
+    public void BodyText_WithPreview_KeepsTextWithTheLink(string text, string expected)
     {
         var bubble = new MessageBubbleViewModel(Message(text));
         Assert.AreEqual(text, bubble.BodyText, "Without a card the text shows whole.");
@@ -110,7 +116,7 @@ public sealed class MessageBubbleViewModelTests
     }
 
     [TestMethod]
-    public void BodyText_PreviewArrivesLater_UpdatesAndRaisesChange()
+    public void BodyText_PreviewArrivesLater_RaisesOnlyTheCard()
     {
         var bubble          = new MessageBubbleViewModel(Message("see https://x.com today"));
         List<string?> names = [];
@@ -118,9 +124,9 @@ public sealed class MessageBubbleViewModelTests
 
         bubble.SetPreview(new LinkPreview(bubble.LinkUrl!, "Title", "x.com", null));
 
-        Assert.AreEqual("see today", bubble.BodyText);
+        Assert.AreEqual("see https://x.com today", bubble.BodyText);
         CollectionAssert.AreEquivalent(
-            new[] { nameof(bubble.BodyText), nameof(bubble.Preview), nameof(bubble.HasPreview), nameof(bubble.PreviewName) },
+            new[] { nameof(bubble.Preview), nameof(bubble.HasPreview), nameof(bubble.PreviewName) },
             names,
             "Only what the card changed is raised, by name (the deferred card loads on HasPreview).");
     }
@@ -184,6 +190,22 @@ public sealed class MessageBubbleViewModelTests
     }
 
     /// <summary>
+    /// The newest received bubble of an encrypted chat shows the time and the lock with no dot, as a clicked bubble
+    /// does. Issue #71.
+    /// </summary>
+    [TestMethod]
+    public void NewestReceived_Encrypted_NoCaptionDot()
+    {
+        var bubble = new MessageBubbleViewModel(Message());
+        bubble.SetStatus(true, string.Empty, true);
+
+        Assert.IsTrue(bubble.ShowsStatusRow);
+        Assert.IsTrue(bubble.ShowsLock);
+        Assert.AreEqual(MessageStatusIcon.None, bubble.StatusIcon);
+        Assert.IsFalse(bubble.ShowsCaptionDot);
+    }
+
+    /// <summary>
     /// A failed send raises what shows the retry footer and hides the caption row.
     /// </summary>
     [TestMethod]
@@ -200,14 +222,15 @@ public sealed class MessageBubbleViewModelTests
     }
 
     [TestMethod]
-    public void BodyText_EchoKeepsPreview_StillWithoutLink()
+    public void BodyText_EchoKeepsPreview_LinkOnlyStaysCardAlone()
     {
-        var bubble = new MessageBubbleViewModel(Message("see https://x.com today"));
+        var bubble = new MessageBubbleViewModel(Message("https://x.com"));
         bubble.SetPreview(new LinkPreview(bubble.LinkUrl!, "Title", "x.com", null));
 
-        bubble.Update(Message("see https://x.com today"));
+        bubble.Update(Message("https://x.com"));
 
-        Assert.AreEqual("see today", bubble.BodyText);
+        Assert.AreEqual(string.Empty, bubble.BodyText);
+        Assert.IsTrue(bubble.HasPreview);
     }
 
     [TestMethod]
@@ -217,7 +240,7 @@ public sealed class MessageBubbleViewModelTests
 
         bubble.SetPreview(new LinkPreview(bubble.LinkUrl!, "Title", "x.com", null));
 
-        Assert.AreEqual("hi ☺️", bubble.BodyText);
+        Assert.AreEqual("hi ☺️ https://x.com", bubble.BodyText);
     }
 
     [TestMethod]

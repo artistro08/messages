@@ -157,18 +157,18 @@ public sealed class RcsTests : UiTest
 
     /// <summary>
     /// A link in an inbox chat gets a preview card. The card is named by the <c>og:title</c> of the linked page and
-    /// the host of the link. When the card shows, it takes the place of the link. The text reads without the
-    /// address.
+    /// the host of the link. The text around the link keeps the link over the card. Issue #72.
     /// </summary>
     [TestMethod]
-    public async Task LinkMessage_ShowsPreviewCard_TextDropsTheLink()
+    public async Task LinkMessage_ShowsPreviewCard_TextKeepsTheLink()
     {
         await OpenChatAsync("Row.c-ann");
 
-        Message link = Server.Phone.PushIncoming("c-ann", $"look {PreviewLink()}");
+        string url   = PreviewLink();
+        Message link = Server.Phone.PushIncoming("c-ann", $"look {url}");
         App.WaitForText("Preview." + link.MessageID, FakeGoogleServer.PreviewPageTitle + ", 127.0.0.1");
-        App.WaitForText("Bubble." + link.MessageID, "look");
-        Assert.IsNull(App.TryFind($"Link.{link.MessageID}.0"), "The previewed link still shows in the text.");
+        App.WaitForText("Bubble." + link.MessageID, $"look {url}");
+        Assert.AreEqual(url, AppDriver.SafeName(App.Find($"Link.{link.MessageID}.0")), "The previewed link is gone from the text.");
     }
 
     /// <summary>
@@ -257,6 +257,37 @@ public sealed class RcsTests : UiTest
         App.WaitForText("Chat.Header", "Team");
         Wait.Until(() => App.TryFindWhere(e => AppDriver.SafeName(e) == ChatCopy.EndToEndEncrypted) is null, AppDriver.DefaultTimeout,
             () => "Team's SMS group showed a lock.");
+    }
+
+    /// <summary>
+    /// The newest received bubble of an encrypted chat shows the time and the lock as a clicked older bubble does: no
+    /// dot and no empty icon slot between them, and the time centered on the lock. Issue #71.
+    /// </summary>
+    [TestMethod]
+    public async Task NewestReceived_CaptionMatchesClickedTime()
+    {
+        await OpenChatAsync("Row.c-ann");
+        string first = "Bubble." + Find("c-ann", AnnFirst).MessageID;
+        App.Find(first).Click();
+
+        (int newestGap, int newestRise)   = LockOffset(App.Find("Caption." + Find("c-ann", AnnLast).MessageID));
+        (int clickedGap, int clickedRise) = LockOffset(App.Find(first + ".Time"));
+
+        // Layout rounding at 125% or 150% scale can move an edge by 1 px.
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(clickedGap - newestGap), $"The gap from the time to the lock is {newestGap} px under the newest bubble and {clickedGap} px under the clicked bubble.");
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(clickedRise - newestRise), $"The time sits {newestRise} px from the center of the lock under the newest bubble and {clickedRise} px under the clicked bubble.");
+    }
+
+    // Gives the space in pixels from the right edge of the time to the lock of its own bubble, and how far the center of
+    // the time is above the center of the lock.
+    private static (int Gap, int Rise) LockOffset(AutomationElement time)
+    {
+        AutomationElement? lockIcon = time.Parent.FindFirstDescendant(cf => cf.ByName(ChatCopy.EndToEndEncrypted));
+        Assert.IsNotNull(lockIcon, $"The bubble of the time '{AppDriver.SafeName(time)}' shows no lock.");
+
+        System.Drawing.Rectangle text = time.BoundingRectangle;
+        System.Drawing.Rectangle icon = lockIcon.BoundingRectangle;
+        return (icon.Left - text.Right, (icon.Top + (icon.Height / 2)) - (text.Top + (text.Height / 2)));
     }
 
     /// <summary>
@@ -1129,7 +1160,7 @@ public sealed class RcsTests : UiTest
 
     /// <summary>
     /// A plain text bubble has no preview card. The card of a link message loads into its bubble when the preview
-    /// arrives. The title of the page and the host of the link name the card. The text drops the link.
+    /// arrives. The title of the page and the host of the link name the card. The text keeps the link (issue #72).
     /// </summary>
     [TestMethod]
     public async Task Bubble_TextThenLinkPreview_ShowsCard()
@@ -1140,10 +1171,11 @@ public sealed class RcsTests : UiTest
         App.WaitForText("Bubble." + text.MessageID, "No link here");
         Assert.IsNull(App.TryFind("Preview." + text.MessageID), "A plain text bubble showed a preview card.");
 
-        Message link = Server.Phone.PushIncoming("c-ann", $"look {PreviewLink()}");
+        string url   = PreviewLink();
+        Message link = Server.Phone.PushIncoming("c-ann", $"look {url}");
         App.Find("Bubble." + link.MessageID);
         App.WaitForText("Preview." + link.MessageID, FakeGoogleServer.PreviewPageTitle + ", 127.0.0.1");
-        App.WaitForText("Bubble." + link.MessageID, "look");
+        App.WaitForText("Bubble." + link.MessageID, $"look {url}");
         Assert.IsNull(App.TryFind("Preview." + text.MessageID), "The plain text bubble showed a preview card.");
     }
 

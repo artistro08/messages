@@ -1570,8 +1570,8 @@ public sealed partial class MessageBubble : UserControl
         LayPill();
     }
 
-    // Shows the text with its web links as links, or as plain text when it has none. While the card shows, the text
-    // has no link of the card.
+    // Shows the text with its web links as links, or as plain text when it has none. The text keeps the link of the
+    // card, except for a message that is only the link, which shows no text.
     private void ShowText()
     {
         string text = Bubble?.BodyText ?? string.Empty;
