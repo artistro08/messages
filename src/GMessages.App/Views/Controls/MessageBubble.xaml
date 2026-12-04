@@ -639,9 +639,9 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!-- While the preview card shows, the text omits the link of the card. See
-                                     Bubble.BodyText. A message that was only the link shows the card alone. The BigEmoji state
-                                     shows emoji alone big. -->
+                                <!-- The text keeps its links over the preview card. A message that is only the link
+                                     shows the card alone. See Bubble.BodyText. The BigEmoji state shows emoji alone
+                                     big. -->
                                 <Grid
                                     Margin="{x:Bind local:MessageBubble.CaptionMargin(Bubble.FillsBubble), Mode=OneWay}"
                                     Visibility="{x:Bind Bubble.HasBodyText, Mode=OneWay, FallbackValue=Collapsed}">

@@ -167,13 +167,12 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     public string DisplayText { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Gets the text in the bubble: <see cref="DisplayText"/>, except while the preview card of the link shows. Then
-    /// the card takes the place of the address of the link, by owner ruling R5-12.
+    /// Gets the text in the bubble: <see cref="DisplayText"/>, or empty when the message is only the link of the
+    /// preview card that shows. Then the card is all that the bubble shows.
     /// </summary>
     /// <remarks>
-    /// Only that address goes, with the space that it leaves, so no double spaces or blank lines stay. Other links
-    /// stay. The text is empty when the message was only the link. The <see cref="Text"/> of the message stays whole.
-    /// The Copy of the bubble copies it, and screen readers read it through <see cref="ToString"/>.
+    /// Text around the link keeps the whole message, link included, over the card (issue #72). The Copy of the bubble
+    /// copies <see cref="Text"/>, and screen readers read it through <see cref="ToString"/>.
     /// </remarks>
     public string BodyText { get; private set; } = string.Empty;
 
@@ -888,30 +887,14 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
             ? incoming with { Width = known.Width, Height = known.Height }
             : incoming;
 
-    // Gives the text of the bubble, with no card link while the card shows. The space on each side of the address also
-    // goes. The 2 sides join with 1 space, or with 1 line break when a side was its own line. Before punctuation, they
-    // join with nothing: "see https://x.com, ok" reads "see, ok".
-    private static string BodyOf(string text, string displayText, TextLink? link, LinkPreview? preview)
-    {
-        if (preview is null || link is not { } cardLink)
-        {
-            return displayText;
-        }
+    // Gives the text of the bubble. It is empty only while the card shows for a message that is the card link alone.
+    // Spaces, punctuation and invisible marks around the link, as in "(https://x.com)." or a zero-width space, do not
+    // count as text.
+    private static string BodyOf(string text, string displayText, TextLink? link, LinkPreview? preview) =>
+        preview is not null && link is { } cardLink && IsOnlyLink(text, cardLink) ? string.Empty : displayText;
 
-        string before = text[..cardLink.Start].TrimEnd(' ', '\t');
-        string after  = text[(cardLink.Start + cardLink.Length)..].TrimStart(' ', '\t');
-        bool lineEnd  = before.EndsWith('\n');
-        bool lineNew  = after.StartsWith('\n') || after.StartsWith("\r\n", StringComparison.Ordinal);
-
-        // A line that was only the link goes with its line break.
-        if (lineEnd && lineNew)
-        {
-            after = after[(after[0] == '\r' ? 2 : 1)..];
-        }
-
-        string joint = before.Length == 0 || after.Length == 0 || lineEnd || lineNew || char.IsPunctuation(after[0]) ? string.Empty : " ";
-        return ChatFormat.WithColorEmoji((before + joint + after).Trim());
-    }
+    private static bool IsOnlyLink(string text, TextLink link) =>
+        text.Remove(link.Start, link.Length).All(c => char.IsWhiteSpace(c) || char.IsPunctuation(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format);
 
     private string? FindMyReaction() =>
         _reactions.FirstOrDefault(reaction => reaction.ParticipantIds.Any(id => _conversation?.IsMine(id) == true))?.Emoji;

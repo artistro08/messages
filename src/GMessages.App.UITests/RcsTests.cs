@@ -157,18 +157,18 @@ public sealed class RcsTests : UiTest
 
     /// <summary>
     /// A link in an inbox chat gets a preview card. The card is named by the <c>og:title</c> of the linked page and
-    /// the host of the link. When the card shows, it takes the place of the link. The text reads without the
-    /// address.
+    /// the host of the link. The text around the link keeps the link over the card. Issue #72.
     /// </summary>
     [TestMethod]
-    public async Task LinkMessage_ShowsPreviewCard_TextDropsTheLink()
+    public async Task LinkMessage_ShowsPreviewCard_TextKeepsTheLink()
     {
         await OpenChatAsync("Row.c-ann");
 
-        Message link = Server.Phone.PushIncoming("c-ann", $"look {PreviewLink()}");
+        string url   = PreviewLink();
+        Message link = Server.Phone.PushIncoming("c-ann", $"look {url}");
         App.WaitForText("Preview." + link.MessageID, FakeGoogleServer.PreviewPageTitle + ", 127.0.0.1");
-        App.WaitForText("Bubble." + link.MessageID, "look");
-        Assert.IsNull(App.TryFind($"Link.{link.MessageID}.0"), "The previewed link still shows in the text.");
+        App.WaitForText("Bubble." + link.MessageID, $"look {url}");
+        Assert.AreEqual(url, AppDriver.SafeName(App.Find($"Link.{link.MessageID}.0")), "The previewed link is gone from the text.");
     }
 
     /// <summary>
@@ -1129,7 +1129,7 @@ public sealed class RcsTests : UiTest
 
     /// <summary>
     /// A plain text bubble has no preview card. The card of a link message loads into its bubble when the preview
-    /// arrives. The title of the page and the host of the link name the card. The text drops the link.
+    /// arrives. The title of the page and the host of the link name the card. The text keeps the link (issue #72).
     /// </summary>
     [TestMethod]
     public async Task Bubble_TextThenLinkPreview_ShowsCard()
@@ -1140,10 +1140,11 @@ public sealed class RcsTests : UiTest
         App.WaitForText("Bubble." + text.MessageID, "No link here");
         Assert.IsNull(App.TryFind("Preview." + text.MessageID), "A plain text bubble showed a preview card.");
 
-        Message link = Server.Phone.PushIncoming("c-ann", $"look {PreviewLink()}");
+        string url   = PreviewLink();
+        Message link = Server.Phone.PushIncoming("c-ann", $"look {url}");
         App.Find("Bubble." + link.MessageID);
         App.WaitForText("Preview." + link.MessageID, FakeGoogleServer.PreviewPageTitle + ", 127.0.0.1");
-        App.WaitForText("Bubble." + link.MessageID, "look");
+        App.WaitForText("Bubble." + link.MessageID, $"look {url}");
         Assert.IsNull(App.TryFind("Preview." + text.MessageID), "The plain text bubble showed a preview card.");
     }
 
