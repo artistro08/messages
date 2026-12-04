@@ -184,6 +184,22 @@ public sealed class MessageBubbleViewModelTests
     }
 
     /// <summary>
+    /// The newest received bubble of an encrypted chat shows the time and the lock with no dot, as a clicked bubble
+    /// does. Issue #71.
+    /// </summary>
+    [TestMethod]
+    public void NewestReceived_Encrypted_NoCaptionDot()
+    {
+        var bubble = new MessageBubbleViewModel(Message());
+        bubble.SetStatus(true, string.Empty, true);
+
+        Assert.IsTrue(bubble.ShowsStatusRow);
+        Assert.IsTrue(bubble.ShowsLock);
+        Assert.AreEqual(MessageStatusIcon.None, bubble.StatusIcon);
+        Assert.IsFalse(bubble.ShowsCaptionDot);
+    }
+
+    /// <summary>
     /// A failed send raises what shows the retry footer and hides the caption row.
     /// </summary>
     [TestMethod]
