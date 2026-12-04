@@ -260,6 +260,37 @@ public sealed class RcsTests : UiTest
     }
 
     /// <summary>
+    /// The newest received bubble of an encrypted chat shows the time and the lock as a clicked older bubble does: no
+    /// dot and no empty icon slot between them, and the time centered on the lock. Issue #71.
+    /// </summary>
+    [TestMethod]
+    public async Task NewestReceived_CaptionMatchesClickedTime()
+    {
+        await OpenChatAsync("Row.c-ann");
+        string first = "Bubble." + Find("c-ann", AnnFirst).MessageID;
+        App.Find(first).Click();
+
+        (int newestGap, int newestRise)   = LockOffset(App.Find("Caption." + Find("c-ann", AnnLast).MessageID));
+        (int clickedGap, int clickedRise) = LockOffset(App.Find(first + ".Time"));
+
+        // Layout rounding at 125% or 150% scale can move an edge by 1 px.
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(clickedGap - newestGap), $"The gap from the time to the lock is {newestGap} px under the newest bubble and {clickedGap} px under the clicked bubble.");
+        Assert.IsLessThanOrEqualTo(1, Math.Abs(clickedRise - newestRise), $"The time sits {newestRise} px from the center of the lock under the newest bubble and {clickedRise} px under the clicked bubble.");
+    }
+
+    // Gives the space in pixels from the right edge of the time to the lock of its own bubble, and how far the center of
+    // the time is above the center of the lock.
+    private static (int Gap, int Rise) LockOffset(AutomationElement time)
+    {
+        AutomationElement? lockIcon = time.Parent.FindFirstDescendant(cf => cf.ByName(ChatCopy.EndToEndEncrypted));
+        Assert.IsNotNull(lockIcon, $"The bubble of the time '{AppDriver.SafeName(time)}' shows no lock.");
+
+        System.Drawing.Rectangle text = time.BoundingRectangle;
+        System.Drawing.Rectangle icon = lockIcon.BoundingRectangle;
+        return (icon.Left - text.Right, (icon.Top + (icon.Height / 2)) - (text.Top + (text.Height / 2)));
+    }
+
+    /// <summary>
     /// React in the bubble menu opens the picker. The 👍 button sends the phone an Add of 👍, and the pill under the
     /// bubble shows it.
     /// </summary>

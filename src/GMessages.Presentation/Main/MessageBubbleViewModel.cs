@@ -316,10 +316,10 @@ public sealed class MessageBubbleViewModel : INotifyPropertyChanged
     public bool ShowsSmsLabel => IsNewest && FromMe && !IsRcs && !IsSending && StatusText.Length > 0;
 
     /// <summary>
-    /// Gets whether the dot after the time in the caption row shows. It shows only when the delivery icon, "SMS" or the
-    /// lock follows it.
+    /// Gets whether the dot after the time in the caption row shows. It shows only when the delivery icon or "SMS"
+    /// follows it. The lock alone follows the time with no dot, as under a clicked bubble.
     /// </summary>
-    public bool ShowsCaptionDot => StatusIcon != MessageStatusIcon.None || ShowsSmsLabel || ShowsLock;
+    public bool ShowsCaptionDot => StatusIcon != MessageStatusIcon.None || ShowsSmsLabel;
 
     /// <summary>
     /// Gets the line of the phone that names who read my message in a group chat, such as "Read by Ann, Bob", or empty.
