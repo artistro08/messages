@@ -66,9 +66,6 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     // The avatar that the header shows. A conversation change compares the new avatar against it.
     private AvatarParts _avatar = new(string.Empty, AvatarParts.FallbackColor, string.Empty, string.Empty, 0, string.Empty);
 
-    // Each refresh reads the setting. Null means that a link in a received message always gets a preview.
-    private readonly Func<bool>? _showReceivedPreviews;
-
     private readonly ITimer _typingTimer;
 
     // ponytail: a group shows 1 typer at a time. Keep a set for each participant if group typing must be exact.
@@ -133,14 +130,8 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
     /// <param name="time">Gives the current time.</param>
     /// <param name="post">Runs an action on the UI thread.</param>
     /// <param name="previews">Fetches the link cards for the bubbles of an inbox chat, or null for none.</param>
-    /// <param name="showReceivedPreviews">
-    /// Tells whether a link in a received message gets a preview, or null for always. A preview fetches the link of a
-    /// stranger. A link in a message from the user always gets a preview.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// An argument other than <paramref name="previews"/> or <paramref name="showReceivedPreviews"/> is null.
-    /// </exception>
-    public ChatViewModel(ChatStore store, string conversationId, TimeProvider time, Action<Action> post, LinkPreviewer? previews = null, Func<bool>? showReceivedPreviews = null)
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="previews"/> is null.</exception>
+    public ChatViewModel(ChatStore store, string conversationId, TimeProvider time, Action<Action> post, LinkPreviewer? previews = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentException.ThrowIfNullOrEmpty(conversationId);
@@ -152,8 +143,6 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
         _time          = time;
         _post          = post;
         _previews      = previews;
-
-        _showReceivedPreviews = showReceivedPreviews;
 
         _typingTimer = time.CreateTimer(_ => _post(OnTypingTimeout), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _isEncrypted = store.IsEncrypted(conversationId);
@@ -713,8 +702,8 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
             && before.Participants.SequenceEqual(after.Participants));
 
     // Asks 1 time for each link for the preview card of each bubble, only in an inbox chat. Spam, blocked, archived and
-    // unknown chats get no preview, so the chat never fetches the link of a stranger. A link in a received message
-    // waits for the setting. The card of the phone can come in a later update. The chat then asks again with it.
+    // unknown chats get no preview, so the chat never fetches the link of a stranger. The card of the phone can come
+    // in a later update. The chat then asks again with it.
     private void RefreshPreviews(ConversationInfo? conversation)
     {
         if (_previews is null || conversation is not { IsMainView: true })
@@ -722,10 +711,9 @@ public sealed partial class ChatViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        bool showReceived = _showReceivedPreviews?.Invoke() ?? true;
         foreach (MessageBubbleViewModel bubble in Messages)
         {
-            if ((!bubble.FromMe && !showReceived) || bubble.LinkUrl is not { } url)
+            if (bubble.LinkUrl is not { } url)
             {
                 continue;
             }

@@ -14,22 +14,21 @@ namespace GMessages.Presentation.Settings;
 /// </remarks>
 public sealed class AppSettings : INotifyPropertyChanged
 {
-    private const string ThemeKey                    = "Theme";
-    private const string NotificationsEnabledKey     = "NotificationsEnabled";
-    private const string NotifyForViewedChatKey      = "NotifyForViewedChat";
-    private const string LogLevelKey                 = "LogLevel";
-    private const string SnoozeMinutesKey            = "SnoozeMinutes";
-    private const string ListWidthKey                = "ListWidth";
-    private const string WindowBoundsKey             = "WindowBounds";
-    private const string WindowMaximizedKey          = "WindowMaximized";
-    private const string MicrophoneIdKey             = "MicrophoneId";
-    private const string ShowReceivedLinkPreviewsKey = "ShowReceivedLinkPreviews";
-    private const string ShowPinnedGridKey           = "ShowPinnedGrid";
-    private const string ShowPinnedCardsKey          = "ShowPinnedCards";
-    private const string ShowTrayIconKey             = "ShowTrayIcon";
-    private const string RunInBackgroundKey          = "RunInBackground";
-    private const string CopyCodesKey                = "CopyCodes";
-    private const string AutoInstallUpdatesKey       = "AutoInstallUpdates";
+    private const string ThemeKey                = "Theme";
+    private const string NotificationsEnabledKey = "NotificationsEnabled";
+    private const string NotifyForViewedChatKey  = "NotifyForViewedChat";
+    private const string LogLevelKey             = "LogLevel";
+    private const string SnoozeMinutesKey        = "SnoozeMinutes";
+    private const string ListWidthKey            = "ListWidth";
+    private const string WindowBoundsKey         = "WindowBounds";
+    private const string WindowMaximizedKey      = "WindowMaximized";
+    private const string MicrophoneIdKey         = "MicrophoneId";
+    private const string ShowPinnedGridKey       = "ShowPinnedGrid";
+    private const string ShowPinnedCardsKey      = "ShowPinnedCards";
+    private const string ShowTrayIconKey         = "ShowTrayIcon";
+    private const string RunInBackgroundKey      = "RunInBackground";
+    private const string CopyCodesKey            = "CopyCodes";
+    private const string AutoInstallUpdatesKey   = "AutoInstallUpdates";
 
     private const int DefaultSnoozeMinutes = 15;
 
@@ -76,16 +75,6 @@ public sealed class AppSettings : INotifyPropertyChanged
     {
         get => GetBool(NotifyForViewedChatKey, false);
         set => Set(NotifyForViewedChatKey, value);
-    }
-
-    /// <summary>
-    /// Gets or sets whether a link in a received message gets a preview card. For the card, this PC fetches the page
-    /// that the sender chose. The default is true. A link in a message from the user always gets a card.
-    /// </summary>
-    public bool ShowReceivedLinkPreviews
-    {
-        get => GetBool(ShowReceivedLinkPreviewsKey, true);
-        set => Set(ShowReceivedLinkPreviewsKey, value);
     }
 
     /// <summary>

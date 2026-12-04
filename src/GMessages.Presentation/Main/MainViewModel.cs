@@ -28,7 +28,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private readonly TimeProvider _time;
     private readonly Action<Action> _post;
     private readonly LinkPreviewer? _previews;
-    private readonly Func<bool>? _showReceivedPreviews;
 
     // The conversations that the user archived in this session, with the latest last. Undo puts them back with the
     // button of the bar, or with Ctrl + Shift + Z at any time. Each other action on a conversation removes it from the
@@ -63,27 +62,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     /// <param name="time">Gives the current time for the list times.</param>
     /// <param name="post">Runs an action on the UI thread.</param>
     /// <param name="previews">Fetches the link cards for the open chat, or null for none. The caller owns it.</param>
-    /// <param name="showReceivedPreviews">
-    /// Tells whether a link in a received message gets a preview, or null for always.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// An argument other than <paramref name="previews"/> or <paramref name="showReceivedPreviews"/> is null.
-    /// </exception>
-    public MainViewModel(ConnectionController connection, ChatStore store, TimeProvider time, Action<Action> post, LinkPreviewer? previews = null, Func<bool>? showReceivedPreviews = null)
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="previews"/> is null.</exception>
+    public MainViewModel(ConnectionController connection, ChatStore store, TimeProvider time, Action<Action> post, LinkPreviewer? previews = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(time);
         ArgumentNullException.ThrowIfNull(post);
 
-        _connection           = connection;
-        _store                = store;
-        _time                 = time;
-        _post                 = post;
-        _previews             = previews;
-        _showReceivedPreviews = showReceivedPreviews;
-        _state                = connection.State;
-        Inbox                 = new ConversationListViewModel(store, ConversationFolder.Inbox, time, post);
+        _connection = connection;
+        _store      = store;
+        _time       = time;
+        _post       = post;
+        _previews   = previews;
+        _state      = connection.State;
+        Inbox       = new ConversationListViewModel(store, ConversationFolder.Inbox, time, post);
         HoldBanner();
 
         _connection.StateChanged += OnStateChanged;
@@ -448,7 +441,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
         if (conversationId is not null)
         {
-            Chat = new ChatViewModel(_store, conversationId, _time, _post, _previews, _showReceivedPreviews);
+            Chat = new ChatViewModel(_store, conversationId, _time, _post, _previews);
             Chat.RestoreDraft(_store.Draft(conversationId), _store.DraftFiles(conversationId));
 
             _ = Chat.LoadAsync();

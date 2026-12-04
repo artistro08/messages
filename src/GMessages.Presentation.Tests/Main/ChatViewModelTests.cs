@@ -1768,11 +1768,11 @@ public sealed class ChatViewModelTests
     {
         using var rig       = new MainRig();
         var handler         = PreviewPage();
-        using var previews  = new LinkPreviewer(handler, false, NullLogger.Instance, TestProxy.Direct);
+        using var previews  = new LinkPreviewer(handler, false, NullLogger.Instance);
         rig.Client.Conversations["a"] = MainRig.Conv("a", "Ann");
         rig.Client.MessagesPage       = new ListMessagesResponse();
         rig.Client.MessagesPage.Messages.Add(Msg("m1", "look https://www.example.com/a."));
-        using var chat = new ChatViewModel(rig.Store, "a", TimeProvider.System, a => a(), previews, () => true);
+        using var chat = new ChatViewModel(rig.Store, "a", TimeProvider.System, a => a(), previews);
 
         await chat.LoadAsync();
 
@@ -1787,79 +1787,6 @@ public sealed class ChatViewModelTests
         Assert.AreEqual("Page Title", bubble.Preview!.Title);
         Assert.AreEqual(1, PageRequests(handler));
         Assert.AreEqual("https://www.example.com/a", handler.Requests[0].Url);
-    }
-
-    /// <summary>
-    /// With the setting off, the app never fetches the link of a received message. The owner decided this as D2.
-    /// </summary>
-    [TestMethod]
-    public async Task ReceivedLink_SettingOff_NoFetch()
-    {
-        using var rig      = new MainRig();
-        var handler        = PreviewPage();
-        using var previews = new LinkPreviewer(handler, false, NullLogger.Instance, TestProxy.Direct);
-        rig.Client.Conversations["a"] = MainRig.Conv("a", "Ann");
-        rig.Client.MessagesPage       = new ListMessagesResponse();
-        rig.Client.MessagesPage.Messages.Add(Msg("m1", "look https://www.example.com/a"));
-        using var chat = new ChatViewModel(rig.Store, "a", TimeProvider.System, a => a(), previews, () => false);
-
-        await chat.LoadAsync();
-        await rig.LiveMessage(Msg("m2", "and https://www.example.com/b"));
-        await Task.Delay(100);
-
-        Assert.AreEqual(2, chat.Messages.Count);
-        Assert.AreEqual(0, handler.Requests.Count);
-        Assert.IsFalse(chat.Messages.Any(b => b.HasPreview));
-    }
-
-    /// <summary>
-    /// A fresh settings store has the setting on by default. The app then fetches the link of a received message.
-    /// </summary>
-    [TestMethod]
-    public async Task ReceivedLink_Default_Fetches()
-    {
-        using var rig      = new MainRig();
-        var handler        = PreviewPage();
-        var settings       = new AppSettings(new InMemorySettingsStore());
-        using var previews = new LinkPreviewer(handler, false, NullLogger.Instance, TestProxy.Direct);
-        rig.Client.Conversations["a"] = MainRig.Conv("a", "Ann");
-        rig.Client.MessagesPage       = new ListMessagesResponse();
-        rig.Client.MessagesPage.Messages.Add(Msg("m1", "look https://www.example.com/a"));
-        using var chat = new ChatViewModel(rig.Store, "a", TimeProvider.System, a => a(), previews, () => settings.ShowReceivedLinkPreviews);
-
-        await chat.LoadAsync();
-        for (int i = 0; i < 100 && handler.Requests.Count == 0; i++)
-        {
-            await Task.Delay(20);
-        }
-
-        Assert.AreEqual(1, PageRequests(handler));
-    }
-
-    /// <summary>
-    /// The links of the user own messages keep their previews with the setting off.
-    /// </summary>
-    [TestMethod]
-    public async Task OwnLink_SettingOff_Fetches()
-    {
-        using var rig      = new MainRig();
-        var handler        = PreviewPage();
-        using var previews = new LinkPreviewer(handler, false, NullLogger.Instance, TestProxy.Direct);
-        Conversation conv  = MainRig.Conv("a", "Ann");
-        conv.DefaultOutgoingID = "me";
-        rig.Client.Conversations["a"] = conv;
-        rig.Client.MessagesPage       = new ListMessagesResponse();
-        rig.Client.MessagesPage.Messages.Add(Msg("m1", "look https://www.example.com/a", "t1", "me", MessageStatusType.OutgoingComplete));
-        using var chat = new ChatViewModel(rig.Store, "a", TimeProvider.System, a => a(), previews, () => false);
-
-        await chat.LoadAsync();
-        for (int i = 0; i < 100 && handler.Requests.Count == 0; i++)
-        {
-            await Task.Delay(20);
-        }
-
-        Assert.IsTrue(chat.Messages.Single().FromMe);
-        Assert.AreEqual(1, PageRequests(handler));
     }
 
     // The requests of a link preview other than its site icon: the page and its image.
@@ -1877,7 +1804,7 @@ public sealed class ChatViewModelTests
     {
         using var rig      = new MainRig();
         var handler        = PreviewPage();
-        using var previews = new LinkPreviewer(handler, false, NullLogger.Instance, TestProxy.Direct);
+        using var previews = new LinkPreviewer(handler, false, NullLogger.Instance);
         rig.Client.Conversations["a"] = MainRig.Conv("a", "Ann", status: status);
         rig.Client.MessagesPage       = new ListMessagesResponse();
         rig.Client.MessagesPage.Messages.Add(Msg("m1", "look https://www.example.com/a"));

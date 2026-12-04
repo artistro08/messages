@@ -21,16 +21,18 @@ namespace GMessages.Presentation.Messaging;
 /// literals, <c>localhost</c> and <c>*.local</c>. The handler from <see cref="CreateHandler"/> resolves the host
 /// itself. It connects only to the address that <see cref="IsPublic"/> vetted, on each redirect hop too. Thus DNS
 /// rebinding cannot reach the local network. <see cref="IsAllowed"/> also checks each redirect hop. The previewer sends
-/// no cookies or credentials. A link that the system sends through a proxy gets no preview. Thus the previewer never
-/// goes around the proxy of the user. At most 4 previews fetch at the same time.
+/// no cookies or credentials. A link that the system sends through a proxy goes through that proxy. The proxy looks up
+/// the host, so the handler vets the address of the host from its own lookup only. At most 4 previews fetch at the same
+/// time.
 /// </para>
 /// <para>
-/// A page must be <c>text/html</c> within <see cref="MaxPageBytes"/>. An image must be <c>image/*</c> within
-/// <see cref="MaxImageBytes"/>. A page must answer within <see cref="RequestTimeout"/>, and an image within
-/// <see cref="PictureTimeout"/>. <see cref="ShrinkAsync"/>
-/// scales down an image wider than <see cref="MaxImageWidth"/>. The results, failures included, stay in memory for the
-/// last 50 links. The list holds fewer links when their images pass 4 MB. The previewer never writes them to disk. The
-/// log holds only the error type of a failure, never the link, title or description.
+/// A page must be <c>text/html</c> within <see cref="MaxPageBytes"/>. An image must be <c>image/*</c>,
+/// <c>application/octet-stream</c> or untyped, within <see cref="MaxImageBytes"/>, and Windows must decode it. A page
+/// must answer within <see cref="RequestTimeout"/>, and an image within <see cref="PictureTimeout"/>.
+/// <see cref="ShrinkAsync"/> scales down an image wider than <see cref="MaxImageWidth"/>. The results, failures
+/// included, stay in memory for the last 50 links. The list holds fewer links when their images pass 4 MB. The
+/// previewer never writes them to disk. The log holds only the error type of a failure, never the link, title or
+/// description.
 /// </para>
 /// </remarks>
 public sealed partial class LinkPreviewer : IDisposable
@@ -125,7 +127,6 @@ public sealed partial class LinkPreviewer : IDisposable
     private readonly HttpClient _http;
     private readonly bool _allowLoopback;
     private readonly ILogger _log;
-    private readonly IWebProxy _proxy;
 
     // Limits the number of previews that fetch at the same time, for any number of links in a chat.
     private readonly SemaphoreSlim _fetchSlots = new(MaxFetches);
@@ -153,12 +154,8 @@ public sealed partial class LinkPreviewer : IDisposable
     /// True only in UI test runs, so the fake server at <c>http://127.0.0.1</c> gets previews.
     /// </param>
     /// <param name="log">Takes the failures, by error type only.</param>
-    /// <param name="proxy">
-    /// The proxy that Windows sends the link through, or null for the proxy of the system. The previews connect
-    /// directly, so a link that this proxy carries gets no preview.
-    /// </param>
-    /// <exception cref="ArgumentNullException">An argument other than <paramref name="proxy"/> is null.</exception>
-    public LinkPreviewer(HttpMessageHandler handler, bool allowLoopback, ILogger log, IWebProxy? proxy = null)
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public LinkPreviewer(HttpMessageHandler handler, bool allowLoopback, ILogger log)
     {
         ArgumentNullException.ThrowIfNull(handler);
         ArgumentNullException.ThrowIfNull(log);
@@ -166,7 +163,6 @@ public sealed partial class LinkPreviewer : IDisposable
         _http          = new HttpClient(handler, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _allowLoopback = allowLoopback;
         _log           = log;
-        _proxy         = proxy ?? HttpClient.DefaultProxy;
     }
 
     /// <summary>
@@ -177,24 +173,21 @@ public sealed partial class LinkPreviewer : IDisposable
     /// True only in UI test runs, so the fake server at <c>http://127.0.0.1</c> gets previews.
     /// </param>
     /// <param name="log">Takes the failures, by error type only.</param>
-    /// <param name="proxy">The proxy that Windows sends the link through, or null for the proxy of the system.</param>
     /// <exception cref="ArgumentNullException"><paramref name="log"/> is null.</exception>
-    public LinkPreviewer(bool allowLoopback, ILogger log, IWebProxy? proxy = null)
-        : this(CreateHandler(allowLoopback), allowLoopback, log, proxy)
+    public LinkPreviewer(bool allowLoopback, ILogger log)
+        : this(CreateHandler(allowLoopback), allowLoopback, log)
     {
     }
 
-    // The proxy is off, because through a proxy the check vets the proxy and not the host of the link. Instead, a link
-    // that the system sends through a proxy gets no preview.
+    // The handler uses the proxy of the system, as a browser does.
     private static SocketsHttpHandler CreateHandler(bool allowLoopback) => new()
     {
         UseCookies             = false,
-        UseProxy               = false,
         PreAuthenticate        = false,
         AllowAutoRedirect      = false,
         AutomaticDecompression = DecompressionMethods.All,
         ConnectTimeout         = RequestTimeout,
-        ConnectCallback        = (context, ct) => ConnectAsync(context.DnsEndPoint, allowLoopback, ct),
+        ConnectCallback        = (context, ct) => ConnectAsync(context, allowLoopback, ct),
     };
 
     /// <summary>
@@ -714,8 +707,8 @@ public sealed partial class LinkPreviewer : IDisposable
     /// handler as the cards.
     /// </summary>
     /// <remarks>
-    /// The rules of a card page apply. <see cref="IsAllowed"/> checks each hop, with 3 redirects at most, no cookies
-    /// and no proxy. The previewer does not shrink or cache the picture, because the app sends it as an attachment at
+    /// The rules of a card page apply. <see cref="IsAllowed"/> checks each hop, with 3 redirects at most and no
+    /// cookies. The previewer does not shrink or cache the picture, because the app sends it as an attachment at
     /// full size. The method never throws. Any failure, a different type, a body over <paramref name="maxBytes"/>, or a
     /// canceled <paramref name="ct"/> gives null.
     /// </remarks>
@@ -864,8 +857,8 @@ public sealed partial class LinkPreviewer : IDisposable
         }
     }
 
-    // Fetches the site icon from the first of IconCandidates that answers with bytes. A site with none, or an answer
-    // that is not an image, gives no icon. When no candidate gives an icon and a request failed, the task faults.
+    // Fetches the site icon from the first of IconCandidates that answers with a bitmap. A site with none gives no icon.
+    // When no candidate gives an icon and a request failed, the task faults.
     private async Task<byte[]?> FetchIconAsync(Uri? declared, Uri site)
     {
         bool requestFailed = false;
@@ -878,7 +871,8 @@ public sealed partial class LinkPreviewer : IDisposable
 
             try
             {
-                if ((await GetBodyAsync(icon, "image/*", MaxIconBytes, IconTimeout, throwOnError: true).ConfigureAwait(false))?.Body is { Length: > 0 } bytes)
+                if ((await GetBodyAsync(icon, "image/*", MaxIconBytes, IconTimeout, throwOnError: true).ConfigureAwait(false))?.Body is { Length: > 0 } bytes
+                    && await IsBitmapAsync(bytes).ConfigureAwait(false))
                 {
                     return bytes;
                 }
@@ -890,6 +884,20 @@ public sealed partial class LinkPreviewer : IDisposable
         }
 
         return requestFailed ? throw new HttpRequestException("No icon candidate answered.") : null;
+    }
+
+    // The card cannot show bytes that Windows cannot read, such as an SVG or an HTML page sent as an image.
+    private static async Task<bool> IsBitmapAsync(byte[] bytes)
+    {
+        try
+        {
+            using IRandomAccessStream input = new MemoryStream(bytes, writable: false).AsRandomAccessStream();
+            return !IsTooLarge(await BitmapDecoder.CreateAsync(input));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     private static async Task<byte[]?> IconOrNullAsync(Task<byte[]?> iconFetch)
@@ -922,10 +930,7 @@ public sealed partial class LinkPreviewer : IDisposable
             using IRandomAccessStream input = new MemoryStream(bytes, writable: false).AsRandomAccessStream();
             BitmapDecoder decoder           = await BitmapDecoder.CreateAsync(input);
 
-            // The bytes do not limit the pixels, so too many pixels are not safe to decode. The bubble does not get
-            // the image later either.
-            if (decoder.PixelWidth > MaxImageSide || decoder.PixelHeight > MaxImageSide
-                || (long)decoder.PixelWidth * decoder.PixelHeight > MaxImagePixels)
+            if (IsTooLarge(decoder))
             {
                 return null;
             }
@@ -969,13 +974,19 @@ public sealed partial class LinkPreviewer : IDisposable
         }
     }
 
+    // A few bytes can claim a huge size, and too many pixels are not safe to decode. The bubble does not get such an
+    // image either.
+    private static bool IsTooLarge(BitmapDecoder decoder) =>
+        decoder.PixelWidth > MaxImageSide || decoder.PixelHeight > MaxImageSide
+        || (long)decoder.PixelWidth * decoder.PixelHeight > MaxImagePixels;
+
     // The bytes of the images of the cached previews. A fetch that still runs counts as none. Icons are shared by site
     // and capped by _icons, so they do not count. The caller holds the cache lock.
     private long CachedImageBytes() =>
         _cache.Values.Sum(fetch => fetch.IsCompletedSuccessfully && fetch.Result?.Image is { } image ? (long)image.Length : 0L);
 
-    // Sends 1 GET within the time and size limits, for the wanted type. Each hop, redirects included, must be allowed
-    // and must not go through the proxy of the system. Else the method logs the reason or error type and gives null.
+    // Sends 1 GET within the time and size limits, for the wanted type. Each hop, redirects included, must be allowed.
+    // Else the method logs the reason or error type and gives null.
     // With throwOnError, an error throws after the log, so the caller can tell it from a refused answer.
     private async Task<(byte[] Body, string? CharSet, Uri Final)?> GetBodyAsync(Uri url, string accept, long maxBytes, TimeSpan timeLimit, bool throwOnError = false, CancellationToken ct = default)
     {
@@ -1020,12 +1031,9 @@ public sealed partial class LinkPreviewer : IDisposable
     // Sends 1 hop and gives the target of a redirect, or the body. A refused hop logs its reason and gives null.
     private async Task<(byte[] Body, string? CharSet, Uri? RedirectTo)?> GetHopAsync(Uri url, string accept, long maxBytes, CancellationToken ct)
     {
-        string? skipReason = !IsAllowed(url, _allowLoopback) ? "link not allowed"
-            : IsProxied(url)                                 ? "system proxy"
-            : null;
-        if (skipReason is not null)
+        if (!IsAllowed(url, _allowLoopback))
         {
-            LogSkipped(skipReason);
+            LogSkipped("link not allowed");
             return null;
         }
 
@@ -1041,9 +1049,12 @@ public sealed partial class LinkPreviewer : IDisposable
             return ([], null, new Uri(url, location));
         }
 
+        // Some servers send an image as octet-stream or with no type. The callers decode an image, so its bytes decide.
         string type = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
         bool wanted = accept == "image/*"
-            ? type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && !type.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase)
+            ? (type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) && !type.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase))
+                || type.Length == 0
+                || type.Equals("application/octet-stream", StringComparison.OrdinalIgnoreCase)
             : type.Equals(accept, StringComparison.OrdinalIgnoreCase);
 
         string? refuseReason = !response.IsSuccessStatusCode         ? "status " + (int)response.StatusCode
@@ -1075,25 +1086,36 @@ public sealed partial class LinkPreviewer : IDisposable
         return (body.ToArray(), response.Content.Headers.ContentType?.CharSet, null);
     }
 
-    // Tells whether the system sends the link through a proxy. The fake server of UI test runs never goes through one.
-    private bool IsProxied(Uri url)
-    {
-        if (_allowLoopback && url.IsLoopback)
-        {
-            return false;
-        }
+    /// <summary>
+    /// Gives the host of the link that a new connection is for.
+    /// </summary>
+    /// <remarks>
+    /// An HTTPS link through a proxy opens with a CONNECT request to the proxy. Its Host header names the host of the
+    /// link. Any other request names the host in its address.
+    /// </remarks>
+    /// <param name="opener">The request that opens the connection.</param>
+    /// <returns>The host of the link.</returns>
+    /// <exception cref="HttpRequestException">The request names no host.</exception>
+    internal static string LinkHostOf(HttpRequestMessage opener) =>
+        (opener.Method == HttpMethod.Connect ? opener.Headers.Host : opener.RequestUri?.Authority) is { Length: > 0 } authority
+            ? new Uri("https://" + authority).IdnHost
+            : throw new HttpRequestException(HttpRequestError.ConnectionError, "The request names no host.");
 
-        Uri? proxyUri = _proxy.GetProxy(url);
-        return proxyUri is not null && proxyUri != url && !_proxy.IsBypassed(url);
-    }
-
-    // Connects only when each address of the host is allowed, and only to those addresses.
-    private static async ValueTask<Stream> ConnectAsync(DnsEndPoint endpoint, bool allowLoopback, CancellationToken ct)
+    // Connects only when each address of the host of the link is allowed. Without a proxy, it connects only to those
+    // addresses. Through a proxy, the endpoint is the proxy, which looks up the host again.
+    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, bool allowLoopback, CancellationToken ct)
     {
-        IPAddress[] addresses = await Dns.GetHostAddressesAsync(endpoint.Host, ct).ConfigureAwait(false);
+        string host           = LinkHostOf(context.InitialRequestMessage);
+        IPAddress[] addresses = await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
         if (addresses.Length == 0 || !addresses.All(a => IsPublic(a) || (allowLoopback && IPAddress.IsLoopback(a))))
         {
             throw new HttpRequestException(HttpRequestError.ConnectionError, "The host is not a public address.");
+        }
+
+        DnsEndPoint endpoint = context.DnsEndPoint;
+        if (!endpoint.Host.Equals(host, StringComparison.OrdinalIgnoreCase))
+        {
+            addresses = await Dns.GetHostAddressesAsync(endpoint.Host, ct).ConfigureAwait(false);
         }
 
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };

@@ -364,7 +364,7 @@ public sealed class LinkPreviewerTests
     {
         byte[] png              = await MakePngAsync(40, 20, 255);
         FakeHttpHandler handler = ImagePage(png);
-        using var previewer     = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer     = new LinkPreviewer(handler, false, new CollectingLogger());
         var phone               = new LinkPreviewData { Title = "Neil  Ashton", Description = "#badumtss", ImageURL = "https://cdn.example.com/p.png", Domain = "evil.example" };
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None, phone);
@@ -390,7 +390,7 @@ public sealed class LinkPreviewerTests
     public async Task Get_PhoneCardLater_ReplacesPageCard(string page)
     {
         var handler         = new FakeHttpHandler { Respond = (_, _) => HtmlResponse(page) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         await previewer.GetAsync(Page, CancellationToken.None);
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None, new LinkPreviewData { Title = "Later" });
@@ -421,7 +421,7 @@ public sealed class LinkPreviewerTests
     {
         byte[] png              = await MakePngAsync(40, 20, 255);
         FakeHttpHandler handler = ImagePage(png);
-        using var previewer     = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer     = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -440,7 +440,7 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public async Task Preview_LargeImage_StoredAtMost480Wide()
     {
-        using var previewer = new LinkPreviewer(ImagePage(await MakePngAsync(1600, 800, 255)), false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(ImagePage(await MakePngAsync(1600, 800, 255)), false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -459,7 +459,7 @@ public sealed class LinkPreviewerTests
     {
         byte[] png = await MakePngAsync(4001, 4000, 255);
         Assert.IsLessThan(LinkPreviewer.MaxImageBytes, png.Length, "Must be refused for its pixels, not its bytes");
-        using var previewer = new LinkPreviewer(ImagePage(png), false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(ImagePage(png), false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -476,7 +476,7 @@ public sealed class LinkPreviewerTests
     {
         byte[] png = await MakePngAsync(100, 8193, 255);
         Assert.IsLessThan(LinkPreviewer.MaxImageBytes, png.Length, "Must be refused for its pixels, not its bytes");
-        using var previewer = new LinkPreviewer(ImagePage(png), false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(ImagePage(png), false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -490,7 +490,7 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public async Task Preview_TransparentPng_StaysPng()
     {
-        using var previewer = new LinkPreviewer(ImagePage(await MakePngAsync(1600, 800, 128)), false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(ImagePage(await MakePngAsync(1600, 800, 128)), false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -504,7 +504,7 @@ public sealed class LinkPreviewerTests
     public async Task Get_NotHtml_Null()
     {
         var handler = new FakeHttpHandler { Respond = (_, _) => FakeHttpHandler.Response(HttpStatusCode.OK, "application/json", "{}"u8.ToArray()) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.GetAsync(Page, CancellationToken.None));
     }
@@ -514,7 +514,7 @@ public sealed class LinkPreviewerTests
     {
         string big  = Html + new string('x', LinkPreviewer.MaxPageBytes);
         var handler = new FakeHttpHandler { Respond = (_, _) => HtmlResponse(big) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.GetAsync(Page, CancellationToken.None));
     }
@@ -528,7 +528,7 @@ public sealed class LinkPreviewerTests
                 ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/png", new byte[LinkPreviewer.MaxImageBytes + 1])
                 : HtmlResponse(Html.Replace("</head>", "<meta property=\"og:image\" content=\"/c.png\"></head>", StringComparison.Ordinal)),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -541,7 +541,7 @@ public sealed class LinkPreviewerTests
     {
         byte[] gif  = [.. "GIF89a"u8.ToArray(), .. new byte[5000]];
         var handler = new FakeHttpHandler { Respond = (_, _) => FakeHttpHandler.Response(HttpStatusCode.OK, "image/gif", gif) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         byte[]? bytes = await previewer.FetchImageAsync(new Uri("https://media.example.com/a.gif"), "image/gif", 10_000, CancellationToken.None);
 
@@ -552,7 +552,7 @@ public sealed class LinkPreviewerTests
     public async Task FetchImageAsync_OverMaxBytes_Null()
     {
         var handler = new FakeHttpHandler { Respond = (_, _) => FakeHttpHandler.Response(HttpStatusCode.OK, "image/gif", new byte[5000]) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.FetchImageAsync(new Uri("https://media.example.com/a.gif"), "image/gif", 4_999, CancellationToken.None));
     }
@@ -561,7 +561,7 @@ public sealed class LinkPreviewerTests
     public async Task FetchImageAsync_WrongTypeOrDisallowedLink_NullAndNoRequest()
     {
         var handler = new FakeHttpHandler { Respond = (_, _) => FakeHttpHandler.Response(HttpStatusCode.OK, "image/png", new byte[10]) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.FetchImageAsync(new Uri("https://media.example.com/a.gif"), "image/gif", 10_000, CancellationToken.None));
         Assert.IsNull(await previewer.FetchImageAsync(new Uri("http://10.0.0.1/a.gif"), "image/gif", 10_000, CancellationToken.None));
@@ -574,14 +574,14 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public async Task Get_SiteHasIcon_KeepsIt()
     {
-        byte[] icon = [1, 2, 3, 4];
+        byte[] icon = await MakePngAsync(16, 16, 255);
         var handler = new FakeHttpHandler
         {
             Respond = (_, r) => r.Url.EndsWith("/favicon.ico", StringComparison.Ordinal)
                 ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/x-icon", icon)
                 : HtmlResponse(Html),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -590,13 +590,79 @@ public sealed class LinkPreviewerTests
     }
 
     /// <summary>
+    /// Some servers send a real icon as <c>application/octet-stream</c> or with no type. The card keeps it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("application/octet-stream")]
+    [DataRow((string?)null)]
+    public async Task Get_IconWithoutImageType_KeepsIt(string? type)
+    {
+        byte[] icon = await MakePngAsync(16, 16, 255);
+        var handler = new FakeHttpHandler
+        {
+            Respond = (_, r) => r.Url.EndsWith("/favicon.ico", StringComparison.Ordinal)
+                ? FakeHttpHandler.Response(HttpStatusCode.OK, type, icon)
+                : HtmlResponse(Html),
+        };
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
+
+        LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
+
+        CollectionAssert.AreEqual(icon, preview?.Icon);
+    }
+
+    /// <summary>
+    /// An icon that is not a bitmap, such as an SVG that the server calls a PNG, gives way to /favicon.ico.
+    /// </summary>
+    [TestMethod]
+    public async Task Get_NamedIconNotABitmap_UsesFavicon()
+    {
+        byte[] favicon = await MakePngAsync(16, 16, 255);
+        string page    = "<html><head><title>T</title><link rel=\"icon\" href=\"/static/site.png\"></head></html>";
+        var handler    = new FakeHttpHandler
+        {
+            Respond = (_, r) => r.Url.EndsWith("/static/site.png", StringComparison.Ordinal)
+                ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/png", "<svg></svg>"u8.ToArray())
+                : r.Url.EndsWith("/favicon.ico", StringComparison.Ordinal)
+                    ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/x-icon", favicon)
+                    : HtmlResponse(page),
+        };
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
+
+        LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
+
+        CollectionAssert.AreEqual(favicon, preview?.Icon);
+    }
+
+    /// <summary>
+    /// An icon over 8192 pixels on a side is not safe to decode, so the card has no icon.
+    /// </summary>
+    [TestMethod]
+    public async Task Get_IconTooLarge_NoIcon()
+    {
+        byte[] icon = await MakePngAsync(1, 8193, 255);
+        var handler = new FakeHttpHandler
+        {
+            Respond = (_, r) => r.Url.EndsWith("/favicon.ico", StringComparison.Ordinal)
+                ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/png", icon)
+                : HtmlResponse(Html),
+        };
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
+
+        LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
+
+        Assert.IsNotNull(preview);
+        Assert.IsNull(preview.Icon);
+    }
+
+    /// <summary>
     /// The icon that the page names wins over /favicon.ico. When it is missing, the card falls back to /favicon.ico.
     /// </summary>
     [TestMethod]
     public async Task Get_PageNamesIcon_UsesIt_ElseFavicon()
     {
-        byte[] named    = [9, 9, 9];
-        byte[] favicon  = [1, 1, 1];
+        byte[] named    = await MakePngAsync(16, 16, 255);
+        byte[] favicon  = await MakePngAsync(16, 16, 128);
         string page     = "<html><head><title>T</title><link rel=\"icon\" href=\"/static/site.png\"></head></html>";
         bool namedFound = true;
         var handler     = new FakeHttpHandler
@@ -608,13 +674,13 @@ public sealed class LinkPreviewerTests
                     : HtmlResponse(page),
         };
 
-        using (var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct))
+        using (var previewer = new LinkPreviewer(handler, false, new CollectingLogger()))
         {
             CollectionAssert.AreEqual(named, (await previewer.GetAsync(Page, CancellationToken.None))!.Icon);
         }
 
         namedFound = false;
-        using (var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct))
+        using (var previewer = new LinkPreviewer(handler, false, new CollectingLogger()))
         {
             CollectionAssert.AreEqual(favicon, (await previewer.GetAsync(Page, CancellationToken.None))!.Icon);
         }
@@ -664,7 +730,7 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public async Task Get_SubdomainHasNoIcon_UsesParentDomainIcon()
     {
-        byte[] icon = [7, 7, 7];
+        byte[] icon = await MakePngAsync(16, 16, 255);
         var handler = new FakeHttpHandler
         {
             Respond = (_, r) => r.Url == "https://example.com/favicon.ico"
@@ -673,7 +739,7 @@ public sealed class LinkPreviewerTests
                     ? FakeHttpHandler.Response(HttpStatusCode.NotFound, "text/plain", "x"u8.ToArray())
                     : HtmlResponse(Html),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(new Uri("https://support.example.com/article"), CancellationToken.None);
 
@@ -687,14 +753,14 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public async Task Get_TwoLinksSameSite_FetchIconOnce()
     {
-        byte[] icon = [5, 5, 5];
+        byte[] icon = await MakePngAsync(16, 16, 255);
         var handler = new FakeHttpHandler
         {
             Respond = (_, r) => r.Url.EndsWith("/favicon.ico", StringComparison.Ordinal)
                 ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/x-icon", icon)
                 : HtmlResponse(Html),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? first  = await previewer.GetAsync(new Uri("https://www.example.com/a"), CancellationToken.None);
         LinkPreview? second = await previewer.GetAsync(new Uri("https://www.example.com/b"), CancellationToken.None);
@@ -715,7 +781,7 @@ public sealed class LinkPreviewerTests
                 ? FakeHttpHandler.Response(HttpStatusCode.NotFound, "text/plain", "Not found"u8.ToArray())
                 : HtmlResponse(Html),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -729,7 +795,7 @@ public sealed class LinkPreviewerTests
     [TestMethod]
     public async Task Get_IconFetchFails_NextLinkTriesAgain()
     {
-        byte[] icon     = [7, 7, 7];
+        byte[] icon     = await MakePngAsync(16, 16, 255);
         bool iconsReady = false;
         var handler     = new FakeHttpHandler
         {
@@ -737,7 +803,7 @@ public sealed class LinkPreviewerTests
                 : iconsReady ? FakeHttpHandler.Response(HttpStatusCode.OK, "image/x-icon", icon)
                 : throw new HttpRequestException("network down"),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? first = await previewer.GetAsync(new Uri("https://www.example.com/a"), CancellationToken.None);
         iconsReady         = true;
@@ -752,7 +818,7 @@ public sealed class LinkPreviewerTests
     public async Task Get_SecondCall_Cached()
     {
         var handler = new FakeHttpHandler { Respond = (_, _) => HtmlResponse(Html) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? first  = await previewer.GetAsync(Page, CancellationToken.None);
         LinkPreview? second = await previewer.GetAsync(Page, CancellationToken.None);
@@ -767,24 +833,35 @@ public sealed class LinkPreviewerTests
     public async Task Get_UnsafeUrl_NoRequest()
     {
         var handler = new FakeHttpHandler { Respond = (_, _) => HtmlResponse(Html) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.GetAsync(new Uri("https://192.168.1.1/"), CancellationToken.None));
         Assert.AreEqual(0, handler.Requests.Count);
     }
 
     /// <summary>
-    /// A link that the system sends through a proxy gets no preview, so the previewer never bypasses the proxy of the
-    /// user.
+    /// Through a proxy, the connection is for the host in the Host header of the CONNECT request, not for the proxy.
     /// </summary>
     [TestMethod]
-    public async Task Get_SystemProxy_NoRequest()
+    public void LinkHostOf_ProxyTunnel_UsesHostHeader()
     {
-        var handler = new FakeHttpHandler { Respond = (_, _) => HtmlResponse(Html) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), new TestProxy(new Uri("http://proxy.example.com:8080/")));
+        using var direct = new HttpRequestMessage(HttpMethod.Get, "https://www.example.com/a");
+        using var tunnel = new HttpRequestMessage(HttpMethod.Connect, "http://127.0.0.1:18228/");
+        tunnel.Headers.Host = "www.example.com:443";
 
-        Assert.IsNull(await previewer.GetAsync(Page, CancellationToken.None));
-        Assert.AreEqual(0, handler.Requests.Count);
+        Assert.AreEqual("www.example.com", LinkPreviewer.LinkHostOf(direct));
+        Assert.AreEqual("www.example.com", LinkPreviewer.LinkHostOf(tunnel));
+    }
+
+    /// <summary>
+    /// A tunnel request without a Host header gives no host, so the connection fails.
+    /// </summary>
+    [TestMethod]
+    public void LinkHostOf_TunnelWithoutHost_Throws()
+    {
+        using var tunnel = new HttpRequestMessage(HttpMethod.Connect, "http://127.0.0.1:18228/");
+
+        Assert.ThrowsExactly<HttpRequestException>(() => LinkPreviewer.LinkHostOf(tunnel));
     }
 
     [TestMethod]
@@ -795,7 +872,7 @@ public sealed class LinkPreviewerTests
     public async Task Get_RedirectToUnsafe_NotFollowed(string target)
     {
         var handler = new FakeHttpHandler { Respond = (_, _) => Redirect(target) };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.GetAsync(Page, CancellationToken.None));
         Assert.AreEqual(1, handler.Requests.Count);
@@ -808,7 +885,7 @@ public sealed class LinkPreviewerTests
         {
             Respond = (i, _) => i == 0 ? Redirect("https://other.example.org/page") : HtmlResponse(Html),
         };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         LinkPreview? preview = await previewer.GetAsync(Page, CancellationToken.None);
 
@@ -822,7 +899,7 @@ public sealed class LinkPreviewerTests
     public async Task Get_TooManyRedirects_Null()
     {
         var handler = new FakeHttpHandler { Respond = (i, _) => Redirect($"https://www.example.com/{i + 1}") };
-        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger(), TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, new CollectingLogger());
 
         Assert.IsNull(await previewer.GetAsync(Page, CancellationToken.None));
         Assert.AreEqual(4, handler.Requests.Count, "the link, then 3 redirects");
@@ -833,7 +910,7 @@ public sealed class LinkPreviewerTests
     {
         var handler = new FakeHttpHandler { Respond = (_, r) => throw new HttpRequestException("boom " + r.Url) };
         var log     = new CollectingLogger();
-        using var previewer = new LinkPreviewer(handler, false, log, TestProxy.Direct);
+        using var previewer = new LinkPreviewer(handler, false, log);
 
         Assert.IsNull(await previewer.GetAsync(Page, CancellationToken.None));
 
@@ -841,20 +918,4 @@ public sealed class LinkPreviewerTests
         StringAssert.Contains(all, nameof(HttpRequestException));
         Assert.IsFalse(all.Contains("example.com", StringComparison.OrdinalIgnoreCase), all);
     }
-}
-
-/// <summary>
-/// A system proxy for tests. It sends all requests through a proxy, or it uses <see cref="Direct"/> for no proxy.
-/// </summary>
-/// <param name="via">The proxy, or null to connect directly.</param>
-internal sealed class TestProxy(Uri? via) : IWebProxy
-{
-    /// <summary>Gets a proxy setting that connects without a proxy.</summary>
-    public static TestProxy Direct { get; } = new(null);
-
-    public ICredentials? Credentials { get; set; }
-
-    public Uri? GetProxy(Uri destination) => via ?? destination;
-
-    public bool IsBypassed(Uri host) => via is null;
 }
