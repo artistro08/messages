@@ -191,16 +191,6 @@ public sealed partial class SettingsViewModel : INotifyPropertyChanged, IDisposa
     }
 
     /// <summary>
-    /// Gets or sets whether links in received messages get preview cards. The default is on. With the setting off, this
-    /// PC does not fetch the pages that senders chose.
-    /// </summary>
-    public bool ShowReceivedLinkPreviews
-    {
-        get => _settings.ShowReceivedLinkPreviews;
-        set => SetSwitch(value, _settings.ShowReceivedLinkPreviews, newValue => _settings.ShowReceivedLinkPreviews = newValue);
-    }
-
-    /// <summary>
     /// Gets the items of the snooze length dropdown, in the order of <see cref="AppSettings.SnoozeChoices"/>.
     /// </summary>
     public IReadOnlyList<string> SnoozeChoices { get; } = [ChatCopy.Minutes5, ChatCopy.Minutes15, ChatCopy.Hour1, ChatCopy.Hours4];

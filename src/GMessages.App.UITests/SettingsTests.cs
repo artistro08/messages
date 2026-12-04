@@ -37,7 +37,6 @@ public sealed class SettingsTests : UiTest
         Assert.AreEqual(0, ThemeIndex(), "Theme should start at 'Use system setting'.");
         WaitForToggle("Settings.Notifications", ToggleState.On);
         WaitForToggle("Settings.NotifyViewedChat", ToggleState.Off);
-        WaitForToggle("Settings.ReceivedLinkPreviews", ToggleState.On);
         WaitForToggle("Settings.StartWithWindows", ToggleState.Off);
         Assert.AreEqual(ChatCopy.Minutes15, SnoozeLength(), "Snooze length should start at 15 minutes.");
         // The "Windows default" item can carry the name of the current default microphone after it.
@@ -54,7 +53,6 @@ public sealed class SettingsTests : UiTest
 
         Toggle("Settings.Notifications", ToggleState.Off);
         Toggle("Settings.NotifyViewedChat", ToggleState.On);
-        Toggle("Settings.ReceivedLinkPreviews", ToggleState.Off);
         Toggle("Settings.StartWithWindows", ToggleState.On);
         Wait.Until(() => File.Exists(marker), AppDriver.DefaultTimeout, () => "Start with Windows didn't write the startup-enabled marker.");
 
@@ -71,7 +69,6 @@ public sealed class SettingsTests : UiTest
         Wait.Until(() => ThemeIndex() == DarkIndex, AppDriver.DefaultTimeout, () => $"Theme came back as index {ThemeIndex()}, not Dark.");
         WaitForToggle("Settings.Notifications", ToggleState.Off);
         WaitForToggle("Settings.NotifyViewedChat", ToggleState.On);
-        WaitForToggle("Settings.ReceivedLinkPreviews", ToggleState.Off);
         WaitForToggle("Settings.StartWithWindows", ToggleState.On);
         Wait.Until(() => SnoozeLength() == ChatCopy.Hour1, AppDriver.DefaultTimeout, () => $"Snooze length came back as '{SnoozeLength()}', not 1 hour.");
     }

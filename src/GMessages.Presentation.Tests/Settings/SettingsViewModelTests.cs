@@ -156,21 +156,6 @@ public sealed class SettingsViewModelTests
     }
 
     /// <summary>
-    /// Received-link previews are on for a fresh install, and turning them off lands in the store.
-    /// </summary>
-    [TestMethod]
-    public void ShowReceivedLinkPreviews_DefaultsOn_AndPersists()
-    {
-        var store = new InMemorySettingsStore();
-        var vm    = Create(store);
-        Assert.IsTrue(vm.ShowReceivedLinkPreviews);
-
-        vm.ShowReceivedLinkPreviews = false;
-
-        Assert.IsFalse(new AppSettings(store).ShowReceivedLinkPreviews);
-    }
-
-    /// <summary>
     /// The pinned grid is off for a fresh install, and turning it on lands in the store.
     /// </summary>
     [TestMethod]

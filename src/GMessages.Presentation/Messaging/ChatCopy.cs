@@ -135,9 +135,6 @@ public static class ChatCopy
     public const string SnoozeLength            = "Snooze length";
     public const string SnoozeLengthDescription = "How long Snooze on a notification waits before showing it again.";
 
-    // The owner approved the settings card of the link previews.
-    public const string ShowReceivedLinkPreviews = "Show previews for links you receive";
-
     // Narrator reads this name for the ☰ button of the title bar, and its tooltip shows it.
     public const string ShowOrHideConversations = "Show or hide conversations";
 
