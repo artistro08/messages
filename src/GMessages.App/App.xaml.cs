@@ -578,7 +578,7 @@ public sealed partial class App : Application, IDisposable
         {
             // The list and the last open chat show at once from the store, then refresh quietly. Only an inbox chat
             // opens again. A chat from Spam & Blocked, or a chat that left the inbox, stays closed.
-            window.ShowChats(new MainViewModel(connection, store, TimeProvider.System, action => dispatcher.TryEnqueue(() => action()), _linkPreviewer, () => _settings?.ShowReceivedLinkPreviews ?? true));
+            window.ShowChats(new MainViewModel(connection, store, TimeProvider.System, action => dispatcher.TryEnqueue(() => action()), _linkPreviewer));
             if (_lastConversationId is { } last && store.Find(last) is { IsMainView: true })
             {
                 window.SelectConversation(last);

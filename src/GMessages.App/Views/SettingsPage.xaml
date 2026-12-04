@@ -317,29 +317,6 @@
                     </Grid>
                 </Border>
 
-                <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Privacy" />
-                <Border Style="{StaticResource SettingsCardStyle}">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE71B;" Style="{StaticResource CardIconStyle}" />
-                        <TextBlock
-                            x:Name="ReceivedPreviewsHeader"
-                            Grid.Column="1"
-                            VerticalAlignment="Center"
-                            TextWrapping="Wrap" />
-                        <ToggleSwitch
-                            x:Name="ReceivedPreviewsSwitch"
-                            Grid.Column="2"
-                            AutomationProperties.AutomationId="Settings.ReceivedLinkPreviews"
-                            IsOn="{x:Bind ViewModel.ShowReceivedLinkPreviews, Mode=TwoWay}"
-                            Style="{StaticResource CardToggleSwitchStyle}" />
-                    </Grid>
-                </Border>
-
                 <TextBlock Style="{StaticResource GroupHeaderStyle}" Text="Voice messages" />
 
                 <Border Style="{StaticResource SettingsCardStyle}">
