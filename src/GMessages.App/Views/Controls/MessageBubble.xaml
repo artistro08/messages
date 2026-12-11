@@ -526,9 +526,9 @@
                                 <!-- The file card shows a video or a file as the web app of Google Messages shows it: the
                                      icon of its type in an accent circle, the name and the size as Explorer writes it, and a
                                      download icon at the right end. A thumbnail of the file covers the circle when it has one.
-                                     While the file opens, "Downloading…" or the failure takes the place of the size. A click,
-                                     Enter or Space downloads the file and opens it in its default app. The card is named by
-                                     the file name. -->
+                                     While the file saves, "Downloading…" or the failure takes the place of the size. A click,
+                                     Enter or Space saves the file to the Downloads folder. The card is named by the file
+                                     name. -->
                                 <Button
                                     x:Name="FileCard"
                                     Padding="0"

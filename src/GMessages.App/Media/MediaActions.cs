@@ -212,7 +212,7 @@ internal static class MediaActions
 
     /// <summary>
     /// Saves the file to the Downloads folder with a unique name and the mark of the web. Then the window shows its
-    /// "Saved to Downloads" confirmation with Show in folder.
+    /// "Saved to Downloads" confirmation with Show in folder, and with Open when the type can open.
     /// </summary>
     /// <param name="part">The media part.</param>
     /// <param name="messageId">The ID of the message, for the log.</param>
@@ -228,13 +228,39 @@ internal static class MediaActions
         {
             string folder = TestHooks.DownloadsFolder() ?? UserDataPaths.GetDefault().Downloads;
             string path   = await media.SaveToFolderAsync(part, folder, CancellationToken.None);
-            app.MainWindow?.ShowDownloaded(path);
+            app.MainWindow?.ShowDownloaded(path, MediaStore.CanOpen(part.Name, part.Mime));
             return path;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppLog.MediaFailed(App.ShellLog, "download", messageId, ex.GetType().Name);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens a downloaded file in its default app. A test run notes the path and opens nothing.
+    /// </summary>
+    /// <remarks>The caller offers this only for a type that <see cref="MediaStore.CanOpen"/> allows.</remarks>
+    /// <param name="path">The full path of the file.</param>
+    /// <returns>A task that ends when the app has asked Windows.</returns>
+    public static async Task OpenDownloadedAsync(string path)
+    {
+        if (TestHooks.RecordLaunch(path))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!await Launcher.LaunchFileAsync(await StorageFile.GetFileFromPathAsync(path)))
+            {
+                AppLog.MediaFailed(App.ShellLog, "open", string.Empty, "NoApp");
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppLog.MediaFailed(App.ShellLog, "open", string.Empty, ex.GetType().Name);
         }
     }
 

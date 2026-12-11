@@ -251,6 +251,9 @@ public sealed partial class MainWindow : UserControl
     /// <summary>Gets the Show in folder text of the download confirmation.</summary>
     public static string ShowInFolderText => ChatCopy.ShowInFolder;
 
+    /// <summary>Gets the Open text of the download confirmation.</summary>
+    public static string OpenText => ChatCopy.Open;
+
     /// <summary>
     /// Shows a photo in the viewer of the window, over both panes. See <see cref="PhotoViewer"/>.
     /// </summary>
@@ -281,13 +284,16 @@ public sealed partial class MainWindow : UserControl
         _ = PhotoViewer.ShowVideoAsync(part, messageId, name, returnFocus, returnState, start, play, frame, closed);
 
     /// <summary>
-    /// Shows the "Saved to Downloads" confirmation for a few seconds. Show in folder opens File Explorer on the file.
+    /// Shows the "Saved to Downloads" confirmation for a few seconds. Open opens the file in its default app. Show in
+    /// folder opens File Explorer on the file.
     /// </summary>
     /// <param name="path">The full path of the saved file.</param>
-    public void ShowDownloaded(string path)
+    /// <param name="canOpen">True to show Open. False for a type that the app never opens, such as a program.</param>
+    public void ShowDownloaded(string path, bool canOpen)
     {
-        _downloadedPath      = path;
-        DownloadedBar.IsOpen = true;
+        _downloadedPath                 = path;
+        DownloadedOpenButton.Visibility = canOpen ? Visibility.Visible : Visibility.Collapsed;
+        DownloadedBar.IsOpen            = true;
 
         if (_downloadedTimer is null)
         {
@@ -301,6 +307,18 @@ public sealed partial class MainWindow : UserControl
     }
 
     private void OnDownloadedTimerTick(DispatcherQueueTimer sender, object args) => DownloadedBar.IsOpen = false;
+
+    // The pointer or the focus is on the confirmation. Keep it open, so the person can get to its buttons.
+    private void OnDownloadedHeld(object sender, RoutedEventArgs e) => _downloadedTimer?.Stop();
+
+    private void OnDownloadedOpenClick(object sender, RoutedEventArgs e)
+    {
+        DownloadedBar.IsOpen = false;
+        if (_downloadedPath is { } path)
+        {
+            _ = MediaActions.OpenDownloadedAsync(path);
+        }
+    }
 
     private void OnShowInFolderClick(object sender, RoutedEventArgs e)
     {
