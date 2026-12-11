@@ -148,8 +148,8 @@
         <Grid x:Name="Stage" Grid.Row="1">
 
             <!-- The photo centers and fits at 1x, and a smaller photo shows at its own size. Ctrl + mouse wheel and
-                 pinch zoom up to 8x. A double-click zooms in or back out. Narrator reads the caption of the photo, or
-                 "Photo". A click beside the photo closes the viewer. -->
+                 pinch zoom up to 8x. A double-click zooms in or back out. A mouse drag pans a zoomed photo.
+                 Narrator reads the caption of the photo, or "Photo". A click beside the photo closes the viewer. -->
             <ScrollViewer
                 x:Name="Zoomer"
                 AutomationProperties.AutomationId="PhotoViewer.Photo"
@@ -170,7 +170,10 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     DoubleTapped="OnPhotoDoubleTapped"
-                    Stretch="Uniform" />
+                    PointerCaptureLost="OnPhotoPointerEnded"
+                    PointerMoved="OnPhotoPointerMoved"
+                    PointerPressed="OnPhotoPointerPressed"
+                    PointerReleased="OnPhotoPointerEnded"                    Stretch="Uniform" />
             </ScrollViewer>
 
             <!-- A clicked video plays here inside the 24 px margin of the photo, with the full transport controls of
