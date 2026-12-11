@@ -332,6 +332,38 @@ public sealed class ChatTests : UiTest
     }
 
     /// <summary>
+    /// With the focus in the message box, a plain drag selects bubble text and Ctrl + C copies it.
+    /// </summary>
+    [TestMethod]
+    public async Task Drag_FocusInDraft_CtrlCCopiesIt()
+    {
+        (string first, string second) = await OpenTwoTextsAsync();
+
+        // A copy from the message box puts other text on the clipboard, so an old copy cannot pass the test.
+        App.Find("Chat.Draft").Focus();
+        Keyboard.Type("seed");
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_C);
+        Keyboard.Type(VirtualKeyShort.DELETE);
+        AssertPastes("seed");
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
+        Keyboard.Type(VirtualKeyShort.DELETE);
+        Wait.Until(() => string.IsNullOrEmpty(App.Find("Chat.Draft").Patterns.Value.Pattern.Value.ValueOrDefault), AppDriver.DefaultTimeout,
+            () => "The message box didn't clear.");
+
+        System.Drawing.Rectangle to = WordBounds(second, "epsilon");
+        FlaUI.Core.Input.Mouse.MoveTo(Start(WordBounds(first, "beta")));
+        FlaUI.Core.Input.Mouse.Down(FlaUI.Core.Input.MouseButton.Left);
+        PointerInput.DragTo(new System.Drawing.Point(to.Right - 1, to.Top + (to.Height / 2)));
+        FlaUI.Core.Input.Mouse.Up(FlaUI.Core.Input.MouseButton.Left);
+        AssertHighlighted(first, "beta", true);
+        Assert.AreEqual("Chat.Draft", App.Automation.FocusedElement()?.Properties.AutomationId.ValueOrDefault, "The drag took the focus from the message box.");
+
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_C);
+        AssertPastes("beta gamma\ndelta epsilon");
+    }
+
+    /// <summary>
     /// A double-click selects 1 word. A right-click on the word keeps the selection and its highlight, and Copy in the
     /// bubble menu copies the word.
     /// </summary>
