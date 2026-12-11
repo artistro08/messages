@@ -177,13 +177,13 @@ public static class ChatCopy
     public const string StartFailed = "Couldn't start this conversation. Try again.";
 
     // The controller wrote the copy of media in the chat in Plan 6. The owner approves it at the gate.
-    public const string Open            = "Open";
-    public const string SaveAs          = "Save as…";
-    public const string Downloading     = "Downloading…";
-    public const string PhotoLoadFailed = "Couldn't load this photo.";
-    public const string FileOpenFailed  = "Couldn't open this file.";
+    public const string Open               = "Open";
+    public const string SaveAs             = "Save as…";
+    public const string Downloading        = "Downloading…";
+    public const string PhotoLoadFailed    = "Couldn't load this photo.";
+    public const string FileDownloadFailed = "Couldn't download this file.";
     // The owner wrote "Waiting for photo" on 2026-11-10. It must stay verbatim.
-    public const string PhotoPending    = "Waiting for photo";
+    public const string PhotoPending       = "Waiting for photo";
 
     // The controller wrote the screen reader name of the upload spinner. The owner approves it.
     public const string Sending = "Sending";

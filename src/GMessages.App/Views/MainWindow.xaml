@@ -114,15 +114,26 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Bottom"
             AutomationProperties.AutomationId="Main.Downloaded"
+            GotFocus="OnDownloadedHeld"
             IsOpen="False"
+            PointerEntered="OnDownloadedHeld"
             Severity="Success"
             Title="{x:Bind local:MainWindow.SavedToDownloadsText}">
-            <muxc:InfoBar.ActionButton>
+            <StackPanel
+                Margin="0,0,0,12"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Button
+                    x:Name="DownloadedOpenButton"
+                    AutomationProperties.AutomationId="Main.Downloaded.Open"
+                    Click="OnDownloadedOpenClick"
+                    Content="{x:Bind local:MainWindow.OpenText}"
+                    Style="{StaticResource AccentButtonStyle}" />
                 <Button
                     AutomationProperties.AutomationId="Main.Downloaded.ShowInFolder"
                     Click="OnShowInFolderClick"
                     Content="{x:Bind local:MainWindow.ShowInFolderText}" />
-            </muxc:InfoBar.ActionButton>
+            </StackPanel>
         </muxc:InfoBar>
 
         <controls:UnpairDialog x:Name="UnpairDialog" Grid.Row="1" />

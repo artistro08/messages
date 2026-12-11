@@ -7,7 +7,7 @@ using Windows.UI.Xaml.Media;
 namespace GMessages.App.Views.Controls;
 
 /// <summary>
-/// Shows the file card of the bubble with the name, the size and the thumbnail. A click downloads and opens the file.
+/// Shows the file card of the bubble with the name, the size and the thumbnail. A click saves the file to the Downloads folder.
 /// </summary>
 /// <remarks>
 /// This file is a part of <see cref="MessageBubble"/>. The other members are in MessageBubble.xaml.cs.
@@ -31,7 +31,7 @@ public sealed partial class MessageBubble
 
         _filePart        = part;
         _fileBubble      = Bubble;
-        _fileOpening     = false;
+        _fileDownloading = false;
         _fileFailed      = false;
         _fileUnavailable = false;
 
@@ -76,37 +76,37 @@ public sealed partial class MessageBubble
 
     private void ShowFileDetail()
     {
-        (FileDetail.Text, string state) = (_fileUnavailable, _fileOpening, _fileFailed) switch
+        (FileDetail.Text, string state) = (_fileUnavailable, _fileDownloading, _fileFailed) switch
         {
             (true, _, _) => (ChatCopy.FileUnavailable, "Unavailable"),
             (_, true, _) => (ChatCopy.Downloading, "Downloading"),
-            (_, _, true) => (ChatCopy.FileOpenFailed, "Failed"),
+            (_, _, true) => (ChatCopy.FileDownloadFailed, "Failed"),
             _            => (SizeText(_filePart?.Size ?? 0), "Ready"),
         };
         TestHooks.ShowState(FileCard, state);
     }
 
-    // The file downloads, then opens in its default app. Only 1 open runs at a time.
+    // The file saves to the Downloads folder, and the window confirms it. Only 1 download runs at a time.
     private async void OnFileClick(object sender, RoutedEventArgs e)
     {
-        if (_filePart is not { IsPending: false } part || _fileOpening)
+        if (_filePart is not { IsPending: false } part || _fileDownloading)
         {
             return;
         }
 
-        _fileOpening = true;
-        _fileFailed  = false;
+        _fileDownloading = true;
+        _fileFailed      = false;
         ShowFileDetail();
 
         MessageBubbleViewModel? bubble = _fileBubble;
-        bool opened                    = await MediaActions.OpenAsync(XamlRoot, part, Bubble?.Id ?? string.Empty);
+        string? path                   = await MediaActions.DownloadAsync(part, Bubble?.Id ?? string.Empty);
         if (!ReferenceEquals(bubble, _fileBubble))
         {
             return;
         }
 
-        _fileOpening = false;
-        _fileFailed  = !opened;
+        _fileDownloading = false;
+        _fileFailed      = path is null;
         ShowFileDetail();
     }
 }

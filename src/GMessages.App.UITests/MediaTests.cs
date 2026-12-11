@@ -152,11 +152,11 @@ public sealed partial class MediaTests : UiTest
     }
 
     /// <summary>
-    /// A received file shows as a card with its name and size. A click downloads the file, writes it to the private
-    /// temp folder and opens it. The test hook notes the path instead. The file holds the bytes sent.
+    /// A received file shows as a card with its name and size. A click saves the file to the Downloads folder and opens
+    /// nothing. The confirmation shows, and its Open opens the saved file. The test hook notes the path instead.
     /// </summary>
     [TestMethod]
-    public async Task ReceivedFile_Card_OpensDownloaded()
+    public async Task ReceivedFile_Card_SavesToDownloads()
     {
         await OpenMediaChatAsync();
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes("%PDF-1.4 notes for the trip");
@@ -167,14 +167,19 @@ public sealed partial class MediaTests : UiTest
         Wait.Until(() => HasText(card, "27 bytes"), AppDriver.DefaultTimeout, () => "The card doesn't show the file's size.");
 
         card.Click();
-        string launched = Path.Combine(App.DataDir, "launched.txt");
-        Wait.Until(() => File.Exists(launched), AppDriver.DefaultTimeout, () => "Clicking the card opened nothing.");
-        string path = File.ReadAllLines(launched)[^1];
-        Assert.AreEqual("notes.pdf", Path.GetFileName(path), "The opened file lost its name.");
-        Assert.IsTrue(path.StartsWith(App.DataDir, StringComparison.OrdinalIgnoreCase), $"The file was written outside the app's private folder: {path}.");
-        CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path), "The opened file doesn't hold the bytes sent.");
+        string path = Path.Combine(App.DataDir, "Downloads", "notes.pdf");
+        Wait.Until(() => File.Exists(path) && new FileInfo(path).Length == bytes.Length, AppDriver.DefaultTimeout, () => "Clicking the card didn't save the file to Downloads.");
+        CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path), "The saved file doesn't hold the bytes sent.");
         Wait.Until(() => card.Properties.ItemStatus.ValueOrDefault == "Ready" && HasText(card, "27 bytes"), AppDriver.DefaultTimeout,
-            () => $"The card stayed '{card.Properties.ItemStatus.ValueOrDefault}' after opening.");
+            () => $"The card stayed '{card.Properties.ItemStatus.ValueOrDefault}' after the download.");
+
+        string launched = Path.Combine(App.DataDir, "launched.txt");
+        Assert.IsFalse(File.Exists(launched), "Clicking the card opened the file.");
+        AutomationElement bar = App.Find("Main.Downloaded");
+        Assert.IsTrue(HasText(bar, ChatCopy.SavedToDownloads), $"The confirmation doesn't read '{ChatCopy.SavedToDownloads}'.");
+        App.Find("Main.Downloaded.Open").Patterns.Invoke.Pattern.Invoke();
+        Wait.Until(() => File.Exists(launched), AppDriver.DefaultTimeout, () => "Open in the confirmation opened nothing.");
+        Assert.AreEqual(path, File.ReadAllLines(launched)[^1], true, "Open in the confirmation opened another file.");
     }
 
     /// <summary>
