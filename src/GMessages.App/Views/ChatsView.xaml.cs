@@ -1249,6 +1249,9 @@ public sealed partial class ChatsView : UserControl
             case ShortcutCommand.FocusMessages:
                 return ChatView.FocusMessages();
 
+            case ShortcutCommand.CopySelection:
+                return ViewModel.IsChatOpen && ChatView.CopySelection();
+
             // These shortcuts act only on a focused bubble row. Anywhere else the key goes on to the controls.
             case ShortcutCommand.OpenReactions:
                 return ChatView.OpenReactionsForFocused();

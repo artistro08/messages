@@ -88,6 +88,18 @@ public sealed partial class ChatPane
         MessageList.AddHandler(PointerMovedEvent, new PointerEventHandler(OnTextPointerMoved), handledEventsToo: true);
         MessageList.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnTextPointerReleased), handledEventsToo: true);
         MessageList.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnTextPointerCaptureLost), handledEventsToo: true);
+
+        // Only 1 selection stays, as in a browser. Thus Ctrl + C never copies an old selection. A press on the text of
+        // a bubble removes the selection of the message box. A press in the box or a selection in the box by keys
+        // removes the bubble selection.
+        DraftBox.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => ClearTextSelection()), handledEventsToo: true);
+        DraftBox.SelectionChanged += (_, _) =>
+        {
+            if (DraftBox.SelectionLength > 0)
+            {
+                ClearTextSelection();
+            }
+        };
     }
 
     private void OnTextPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -115,14 +127,25 @@ public sealed partial class ChatPane
         _clickTap = null;
         _tapTimer?.Stop();
 
-        // Touch and pen select with the own selection of the text.
+        DependencyObject? source = e.OriginalSource is TextElement inline ? inline.ContentStart.VisualParent : e.OriginalSource as DependencyObject;
+        MessageBubble? view      = TextViewOf(source);
+
+        if (view is not null)
+        {
+            DraftBox.Select(DraftBox.SelectionStart, 0);
+
+            // Touch and pen select with the own selection of the text, so the selection of the pane goes.
+            if (!mouse)
+            {
+                ClearTextSelection();
+            }
+        }
+
         if (!mouse)
         {
             return;
         }
 
-        DependencyObject? source = e.OriginalSource is TextElement inline ? inline.ContentStart.VisualParent : e.OriginalSource as DependencyObject;
-        MessageBubble? view      = TextViewOf(source);
         if (view?.Bubble is not { } bubble)
         {
             // A press on the buttons of a bubble or on the scroll bar keeps the selection, so the menu of the ⋮ can
@@ -388,6 +411,24 @@ public sealed partial class ChatPane
 
         (int start, int end) = TryFindSelection(out int fromIndex, out int toIndex) ? SelectedPart(index, bubble, fromIndex, toIndex) : (0, 0);
         view.SelectText(start, end);
+    }
+
+    /// <summary>
+    /// Copies the selected bubble text for Ctrl + c, wherever the focus is.
+    /// </summary>
+    /// <returns>False with no selection, and when the focused text box has a selection, so the box copies it.</returns>
+    public bool CopySelection()
+    {
+        // The match is by name, as in MainWindow.HandleKey. The Native AOT build can give back the box as a base type.
+        bool boxHasSelection = XamlRoot is { } root && FocusManager.GetFocusedElement(root) is FrameworkElement { Name: "DraftBox" or "QueryBox" } box
+            && box.As<TextBox>().SelectionLength > 0;
+        if (boxHasSelection || SelectedChatText(null) is not { } selected)
+        {
+            return false;
+        }
+
+        UiHelpers.ToClipboard(selected);
+        return true;
     }
 
     /// <summary>

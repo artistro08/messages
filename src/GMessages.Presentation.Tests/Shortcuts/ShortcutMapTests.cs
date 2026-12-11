@@ -63,6 +63,13 @@ public sealed class ShortcutMapTests
         Assert.AreEqual(expected, ShortcutMap.Resolve(key, ctrl, shift, alt, true, false));
     }
 
+    // A drag over the bubbles leaves the focus in the message box, so Ctrl + c also resolves there. See issue #86.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void CtrlC_CopiesSelection_AlsoWhileTyping(bool focusInTextBox) =>
+        Assert.AreEqual(ShortcutCommand.CopySelection, ShortcutMap.Resolve(VirtualKey.C, true, false, false, focusInTextBox, false));
+
     [TestMethod]
     public void CtrlAltK_IsNotAShortcut() => Assert.IsNull(ShortcutMap.Resolve(VirtualKey.K, true, false, true, false, false));
 

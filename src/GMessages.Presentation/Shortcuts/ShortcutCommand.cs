@@ -90,4 +90,7 @@ public enum ShortcutCommand
 
     /// <summary>Opens the 9th conversation in the list.</summary>
     OpenConversation9,
+
+    /// <summary>Copies the text that is selected in the bubbles of the open conversation.</summary>
+    CopySelection,
 }

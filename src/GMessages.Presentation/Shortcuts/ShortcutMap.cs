@@ -55,6 +55,8 @@ public static class ShortcutMap
     /// the text box. Ctrl + 1 to Ctrl + 9 open a conversation by its place in the list, from the number row or the
     /// number pad, also while the user types.
     /// Ctrl + ? is Ctrl + Shift + /. Ctrl + / also opens the help and has no help row of its own.
+    /// Ctrl + c copies the selected bubble text, also while the focus is in a text box, because a drag over the bubbles
+    /// does not move the focus. The chat leaves the key to a text box that has a selection. Ctrl + c has no help row.
     /// Ctrl + Alt + h is not a shortcut while Right Alt is down. Windows reports AltGr as Left Ctrl + Right Alt, and
     /// AltGr + h types a character on some layouts.
     /// </remarks>
@@ -103,6 +105,7 @@ public static class ShortcutMap
             return key switch
             {
                 VirtualKey.Enter when !focusInTextBox => ShortcutCommand.ReplyToMessage,
+                VirtualKey.C                          => ShortcutCommand.CopySelection,
                 VirtualKey.K                          => ShortcutCommand.StartChat,
                 VirtualKey.J                          => ShortcutCommand.FocusMessages,
                 VirtualKey.S                          => ShortcutCommand.ToggleSidebar,
