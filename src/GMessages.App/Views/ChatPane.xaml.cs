@@ -1012,14 +1012,6 @@ public sealed partial class ChatPane : UserControl
     // the Native AOT build the row arrives as a ContentControl, not a ListViewItem. See UiHelpers.FindScroller.
     private void OnMessageListKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        // Ctrl + C copies the selection of the pane.
-        if (e.Key == VirtualKey.C && UiHelpers.IsDown(VirtualKey.Control) && SelectedChatText(null) is { } selected)
-        {
-            e.Handled = true;
-            UiHelpers.ToClipboard(selected);
-            return;
-        }
-
         // Down on the newest bubble goes back to the message box.
         bool onNewest = e.OriginalSource is DependencyObject source && MessageList.Items.Count > 0
             && MessageList.IndexFromContainer(source) == MessageList.Items.Count - 1;
