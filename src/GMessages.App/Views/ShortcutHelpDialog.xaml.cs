@@ -37,6 +37,11 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
     private FrameworkElement? _card;
 
     /// <summary>
+    /// Gets a value that tells if the dialog shows. It is true from the end of the open animation until the dialog closes.
+    /// </summary>
+    public bool IsOpen { get; private set; }
+
+    /// <summary>
     /// Creates the dialog with its rows.
     /// </summary>
     public ShortcutHelpDialog()
@@ -55,6 +60,8 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
     // clicks on the card never reach the dim.
     private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
     {
+        IsOpen = true;
+
         // The shown dialog draws in 2 popups of its own. One popup holds its template, the card. The other popup holds
         // only the dim, a lone rectangle over the window. The dim has no children, which tells it apart without a type
         // test. See UiHelpers.FindPart.
@@ -68,10 +75,6 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
             if (UiHelpers.FindPart<FrameworkElement>(child, "BackgroundElement") is { } card)
             {
                 _card = card;
-
-                // WinUI closes a dialog on Escape only through its close button. This dialog has no close button, so
-                // the card closes it. All keys in the dialog go through the card.
-                card.KeyDown += OnCardKeyDown;
 
                 // The first open builds the title part after this point. The dialog tries again after each layout until
                 // the stretch works.
@@ -122,6 +125,8 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
 
     private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
+        IsOpen = false;
+
         if (_smoke is not null)
         {
             _smoke.Tapped -= OnSmokeTapped;
@@ -130,7 +135,6 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
         if (_card is not null)
         {
             _card.LayoutUpdated -= OnCardLayoutUpdated;
-            _card.KeyDown       -= OnCardKeyDown;
         }
 
         if (XamlRoot is { } root)
@@ -143,15 +147,6 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
     }
 
     private void OnSmokeTapped(object sender, Windows.UI.Xaml.Input.TappedRoutedEventArgs e) => Hide();
-
-    private void OnCardKeyDown(object sender, Windows.UI.Xaml.Input.KeyRoutedEventArgs e)
-    {
-        if (e.Key == Windows.System.VirtualKey.Escape)
-        {
-            e.Handled = true;
-            Hide();
-        }
-    }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Hide();
 

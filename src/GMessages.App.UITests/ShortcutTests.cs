@@ -708,6 +708,14 @@ public sealed class ShortcutTests : UiTest
 
         Keyboard.Type(VirtualKeyShort.ESCAPE);
         WaitForGone("Shortcuts.Close");
+
+        // Escape also closes the dialog when the focus is in the dialog.
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.SHIFT, VirtualKeyShort.OEM_2);
+        AutomationElement close = App.Find("Shortcuts.Close");
+        close.Focus();
+        Wait.Until(() => close.Properties.HasKeyboardFocus.ValueOrDefault, AppDriver.DefaultTimeout, () => "The X didn't take the focus.");
+        Keyboard.Type(VirtualKeyShort.ESCAPE);
+        WaitForGone("Shortcuts.Close");
     }
 
     /// <summary>
