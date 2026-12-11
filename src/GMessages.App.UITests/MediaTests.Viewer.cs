@@ -88,6 +88,43 @@ public sealed partial class MediaTests
     }
 
     /// <summary>
+    /// A mouse drag on a zoomed photo pans it.
+    /// </summary>
+    [TestMethod]
+    public async Task Viewer_MouseDrag_PansZoomedPhoto()
+    {
+        await OpenMediaChatAsync();
+
+        // The photo is larger than any test window, so a 2x zoom can pan in each direction that the window cuts.
+        Message message         = Server.Phone.PushIncomingMedia("c-media", "image/png", Png(3200, 2400, SplitColors), "big.png");
+        AutomationElement photo = App.Find("Bubble.Photo." + message.MessageID);
+        WaitForStatus(photo, Full);
+        photo.Click();
+        AutomationElement viewer     = App.Find("PhotoViewer.Photo");
+        System.Drawing.Rectangle box = viewer.BoundingRectangle;
+        var center                   = new System.Drawing.Point(box.Left + (box.Width / 2), box.Top + (box.Height / 2));
+        Thread.Sleep(500);
+
+        Mouse.DoubleClick(center);
+        WaitForStatus(viewer, "Zoom2");
+        var scroll    = viewer.Patterns.Scroll.Pattern;
+        bool panX     = scroll.HorizontallyScrollable.Value;
+        bool panY     = scroll.VerticallyScrollable.Value;
+        double startX = scroll.HorizontalScrollPercent.Value;
+        double startY = scroll.VerticalScrollPercent.Value;
+        Assert.IsTrue(panX || panY, "The zoomed photo fits the window, so nothing can pan.");
+
+        Mouse.MoveTo(center);
+        Mouse.Down(FlaUI.Core.Input.MouseButton.Left);
+        PointerInput.DragTo(new System.Drawing.Point(center.X - 120, center.Y - 80));
+        Mouse.Up(FlaUI.Core.Input.MouseButton.Left);
+
+        Wait.Until(() => (!panX || scroll.HorizontalScrollPercent.Value > startX + 1) && (!panY || scroll.VerticalScrollPercent.Value > startY + 1), AppDriver.DefaultTimeout,
+            () => $"The drag didn't pan: x {startX} -> {scroll.HorizontalScrollPercent.Value}, y {startY} -> {scroll.VerticalScrollPercent.Value}.");
+        Assert.IsNotNull(App.TryFind("PhotoViewer.Photo"), "The drag closed the viewer.");
+    }
+
+    /// <summary>
     /// A photo wider than twice the window opens decoded narrower than its own width. When the zoom passes 2x, the
     /// viewer decodes the photo again at its own width.
     /// </summary>
