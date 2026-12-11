@@ -69,6 +69,10 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
             {
                 _card = card;
 
+                // WinUI closes a dialog on Escape only through its close button. This dialog has no close button, so
+                // the card closes it. All keys in the dialog go through the card.
+                card.KeyDown += OnCardKeyDown;
+
                 // The first open builds the title part after this point. The dialog tries again after each layout until
                 // the stretch works.
                 if (!StretchTitle())
@@ -126,6 +130,7 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
         if (_card is not null)
         {
             _card.LayoutUpdated -= OnCardLayoutUpdated;
+            _card.KeyDown       -= OnCardKeyDown;
         }
 
         if (XamlRoot is { } root)
@@ -138,6 +143,15 @@ public sealed partial class ShortcutHelpDialog : ContentDialog
     }
 
     private void OnSmokeTapped(object sender, Windows.UI.Xaml.Input.TappedRoutedEventArgs e) => Hide();
+
+    private void OnCardKeyDown(object sender, Windows.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            e.Handled = true;
+            Hide();
+        }
+    }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Hide();
 

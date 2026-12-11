@@ -688,7 +688,7 @@ public sealed class ShortcutTests : UiTest
 
     /// <summary>
     /// Ctrl + Shift + /, which is Ctrl + ?, opens the help dialog with every wired shortcut.
-    /// Start new conversation is first, and its keys show as the caps Ctrl and K.
+    /// Start new conversation is first, and its keys show as the caps Ctrl and K. Escape closes the dialog.
     /// </summary>
     [TestMethod]
     public async Task CtrlQuestion_ShowsHelpWithRows()
@@ -705,6 +705,9 @@ public sealed class ShortcutTests : UiTest
         App.WaitForText("Shortcuts.Action.0", "Start new conversation");
         App.WaitForText("Shortcuts.Key.0.0", "Ctrl");
         App.WaitForText("Shortcuts.Key.0.1", "K");
+
+        Keyboard.Type(VirtualKeyShort.ESCAPE);
+        WaitForGone("Shortcuts.Close");
     }
 
     /// <summary>
