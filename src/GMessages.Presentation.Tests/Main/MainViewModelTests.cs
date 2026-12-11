@@ -430,7 +430,8 @@ public sealed class MainViewModelTests
     }
 
     /// <summary>
-    /// Reaching Connected tells the window to retry its photos. Staying connected does not.
+    /// Reaching Connected, or the phone answering after failed pings, tells the window to retry its photos. Staying
+    /// connected does not.
     /// </summary>
     [TestMethod]
     public async Task Connected_RaisedOnArrivalOnly()
@@ -448,6 +449,15 @@ public sealed class MainViewModelTests
         vm.ApplyState(ConnectionState.Reconnecting);
         vm.ApplyState(ConnectionState.Connected);
         Assert.AreEqual(2, raised);
+
+        // Avatars that failed while the phone did not answer load again when it answers. See issue #87.
+        vm.ApplyEvent(new PhoneNotResponding());
+        vm.ApplyEvent(new PhoneRespondingAgain());
+        Assert.AreEqual(3, raised);
+
+        // A failure too short for the banner also failed avatars.
+        vm.ApplyEvent(new PhoneRespondingAgain());
+        Assert.AreEqual(4, raised);
     }
 
     [TestMethod]
