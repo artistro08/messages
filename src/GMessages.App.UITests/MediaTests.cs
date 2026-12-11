@@ -152,11 +152,11 @@ public sealed partial class MediaTests : UiTest
     }
 
     /// <summary>
-    /// A received file shows as a card with its name and size. A click downloads the file, writes it to the private
-    /// temp folder and opens it. The test hook notes the path instead. The file holds the bytes sent.
+    /// A received file shows as a card with its name and size. A click saves the file to the Downloads folder and opens
+    /// nothing. The confirmation shows, and its Open opens the saved file. The test hook notes the path instead.
     /// </summary>
     [TestMethod]
-    public async Task ReceivedFile_Card_OpensDownloaded()
+    public async Task ReceivedFile_Card_SavesToDownloads()
     {
         await OpenMediaChatAsync();
         byte[] bytes = System.Text.Encoding.UTF8.GetBytes("%PDF-1.4 notes for the trip");
@@ -167,14 +167,19 @@ public sealed partial class MediaTests : UiTest
         Wait.Until(() => HasText(card, "27 bytes"), AppDriver.DefaultTimeout, () => "The card doesn't show the file's size.");
 
         card.Click();
-        string launched = Path.Combine(App.DataDir, "launched.txt");
-        Wait.Until(() => File.Exists(launched), AppDriver.DefaultTimeout, () => "Clicking the card opened nothing.");
-        string path = File.ReadAllLines(launched)[^1];
-        Assert.AreEqual("notes.pdf", Path.GetFileName(path), "The opened file lost its name.");
-        Assert.IsTrue(path.StartsWith(App.DataDir, StringComparison.OrdinalIgnoreCase), $"The file was written outside the app's private folder: {path}.");
-        CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path), "The opened file doesn't hold the bytes sent.");
+        string path = Path.Combine(App.DataDir, "Downloads", "notes.pdf");
+        Wait.Until(() => File.Exists(path) && new FileInfo(path).Length == bytes.Length, AppDriver.DefaultTimeout, () => "Clicking the card didn't save the file to Downloads.");
+        CollectionAssert.AreEqual(bytes, File.ReadAllBytes(path), "The saved file doesn't hold the bytes sent.");
         Wait.Until(() => card.Properties.ItemStatus.ValueOrDefault == "Ready" && HasText(card, "27 bytes"), AppDriver.DefaultTimeout,
-            () => $"The card stayed '{card.Properties.ItemStatus.ValueOrDefault}' after opening.");
+            () => $"The card stayed '{card.Properties.ItemStatus.ValueOrDefault}' after the download.");
+
+        string launched = Path.Combine(App.DataDir, "launched.txt");
+        Assert.IsFalse(File.Exists(launched), "Clicking the card opened the file.");
+        AutomationElement bar = App.Find("Main.Downloaded");
+        Assert.IsTrue(HasText(bar, ChatCopy.SavedToDownloads), $"The confirmation doesn't read '{ChatCopy.SavedToDownloads}'.");
+        App.Find("Main.Downloaded.Open").Patterns.Invoke.Pattern.Invoke();
+        Wait.Until(() => File.Exists(launched), AppDriver.DefaultTimeout, () => "Open in the confirmation opened nothing.");
+        Assert.AreEqual(path, File.ReadAllLines(launched)[^1], true, "Open in the confirmation opened another file.");
     }
 
     /// <summary>
@@ -561,6 +566,71 @@ public sealed partial class MediaTests : UiTest
         Assert.IsTrue(box.Contains(attach), $"The paperclip {attach} isn't inside the message box {box}.");
         Assert.IsTrue(attach.Right <= record.Left, $"The paperclip {attach} isn't left of the mic {record}.");
         Assert.IsTrue(attach.Left > box.Left + (box.Width / 2), $"The paperclip {attach} isn't on the message box's right side {box}.");
+    }
+
+    /// <summary>
+    /// A file dragged from File Explorer onto the message box becomes an attachment chip.
+    /// </summary>
+    [TestMethod]
+    public async Task Drop_FromExplorer_AddsChip()
+    {
+        await OpenMediaChatAsync();
+
+        // The folder is in the data folder of the run, which the driver deletes after the test.
+        string folder = Path.Combine(App.DataDir, "gm-drop-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "dropme.png"), Png(40, 40, SplitColors));
+
+        // Only a window that was not open before is the test's window. Thus the test never moves or closes a window of the user.
+        // "/separate" opens a new window, not a tab in a window of the user.
+        AutomationElement desktop = App.Automation.GetDesktop();
+        var before                = desktop.FindAllChildren().Select(w => w.Properties.NativeWindowHandle.ValueOrDefault).ToHashSet();
+        System.Diagnostics.Process.Start("explorer.exe", $"/separate,\"{folder}\"")?.Dispose();
+        string title  = Path.GetFileName(folder);
+        Window? found = null;
+        Wait.Until(() => (found = desktop.FindAllChildren().FirstOrDefault(w => !before.Contains(w.Properties.NativeWindowHandle.ValueOrDefault)
+                && w.Properties.Name.ValueOrDefault?.Contains(title, StringComparison.Ordinal) == true)?.AsWindow()) is not null,
+            AppDriver.DefaultTimeout, () => "Explorer didn't open the folder in a new window.");
+        Window explorer = found!;
+
+        try
+        {
+            AutomationElement? item = null;
+            Wait.Until(() => (item = explorer.FindFirstDescendant(c => c.ByControlType(FlaUI.Core.Definitions.ControlType.ListItem))) is not null,
+                AppDriver.DefaultTimeout, () => "Explorer didn't show the file.");
+
+            AutomationElement draft      = App.Find("Chat.Draft");
+            System.Drawing.Rectangle box = draft.BoundingRectangle;
+            var dropPoint                = new System.Drawing.Point(box.Left + 40, box.Top + (box.Height / 2));
+            int appProcess               = draft.Properties.ProcessId.Value;
+
+            // Explorer must not cover the message box, or the drop lands in Explorer. A maximized window does not move.
+            // Explorer goes above the message box. When there is no room above, it goes to the left of the drop point.
+            const int ExplorerWidth  = 600;
+            const int ExplorerHeight = 360;
+            explorer.Patterns.Window.Pattern.SetWindowVisualState(FlaUI.Core.Definitions.WindowVisualState.Normal);
+            explorer.Patterns.Transform.Pattern.Resize(ExplorerWidth, ExplorerHeight);
+            bool roomAbove = box.Top - ExplorerHeight - 20 >= 0;
+            explorer.Patterns.Transform.Pattern.Move(roomAbove ? box.Left : Math.Max(0, dropPoint.X - ExplorerWidth - 20), roomAbove ? box.Top - ExplorerHeight - 20 : 0);
+            Wait.Until(() => App.Automation.FromPoint(dropPoint).Properties.ProcessId.ValueOrDefault == appProcess, AppDriver.DefaultTimeout,
+                () => $"Explorer still covers the message box at {dropPoint}.");
+
+            System.Drawing.Rectangle from = item!.BoundingRectangle;
+            Mouse.MoveTo(new System.Drawing.Point(from.Left + 20, from.Top + (from.Height / 2)));
+            Mouse.Down(FlaUI.Core.Input.MouseButton.Left);
+            PointerInput.DragTo(dropPoint);
+
+            // OLE sends DragOver only while the pointer rests on the target. The release must come after it.
+            Thread.Sleep(400);
+            Mouse.Up(FlaUI.Core.Input.MouseButton.Left);
+
+            App.Find("Chat.Attachment.1");
+            Assert.IsTrue(App.Find("Chat.Send").IsEnabled, "Send is off with a dropped file waiting.");
+        }
+        finally
+        {
+            explorer.Close();
+        }
     }
 
     /// <summary>

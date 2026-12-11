@@ -123,7 +123,11 @@
         </MenuFlyout>
     </UserControl.Resources>
 
-    <Grid x:Name="PaneGrid">
+    <!-- Files from Explorer drop anywhere on the pane and attach as the attach button attaches them. -->
+    <Grid
+        x:Name="PaneGrid"
+        AllowDrop="True"
+        Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

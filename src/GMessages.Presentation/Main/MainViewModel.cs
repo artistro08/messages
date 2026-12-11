@@ -91,11 +91,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>
-    /// Occurs when the connection reaches <see cref="ConnectionState.Connected"/>. The window can then retry the photos
-    /// that failed while the connection was down.
+    /// Occurs when the connection reaches <see cref="ConnectionState.Connected"/>, and when the phone answers after
+    /// failed pings. The window can then retry the photos that failed while the connection was down or the phone did
+    /// not answer.
     /// </summary>
     /// <remarks>
-    /// The lists reload by themselves at that time. They also reload when the phone answers after a silence.
+    /// The lists reload by themselves at the same times. The pinger raises <see cref="PhoneRespondingAgain"/> only after
+    /// a failed ping, also a failure too short for the banner.
     /// </remarks>
     public event EventHandler? Connected;
 
@@ -691,6 +693,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _phoneSilent = false;
                 Changed();
                 ReloadLists();
+                Connected?.Invoke(this, EventArgs.Empty);
                 break;
         }
     }

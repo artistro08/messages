@@ -103,8 +103,8 @@ namespace GMessages.App.Views.Controls;
 /// <para>
 /// A file shows as a card <c>Bubble.File.{id}</c>, named by the file name. The card shows the thumbnail of the file
 /// when one came, else the icon of its type. It also shows the name and the size as Explorer writes it. A click shows
-/// "Downloading…" during the download, then opens the file in its default app. A failure reads "Couldn't open this
-/// file." until the next click.
+/// "Downloading…" while the file saves to the Downloads folder. Then the window shows "Saved to Downloads" with Open
+/// and Show in folder. A failure reads "Couldn't download this file." until the next click.
 /// </para>
 /// <para>
 /// A video fills the bubble as a photo does. Its first frame <c>Bubble.Video.{id}</c> shows the hand cursor, and its
@@ -271,7 +271,7 @@ public sealed partial class MessageBubble : UserControl
 
     private MediaPart? _filePart;
     private MessageBubbleViewModel? _fileBubble;
-    private bool _fileOpening;
+    private bool _fileDownloading;
     private bool _fileFailed;
     private bool _fileUnavailable;
 

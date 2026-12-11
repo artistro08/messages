@@ -3,9 +3,11 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using GMessages.App.Media;
 using GMessages.App.Windowing;
 using GMessages.Presentation.Messaging;
+using Windows.Devices.Input;
 using Windows.Foundation;
 using Windows.Storage.Streams;
 using Windows.UI.Composition;
+using Windows.UI.Input;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
@@ -38,9 +40,9 @@ namespace GMessages.App.Views.Controls;
 /// <para>
 /// The photo fits and centers at 1x in a zoomable <see cref="ScrollViewer"/> <c>PhotoViewer.Photo</c>. Its name is the
 /// caption of the photo or "Photo". Ctrl + mouse wheel and pinch zoom it up to 8x. A double-click zooms in to 2x at the
-/// pointer, or back out to 1x. The toolbar has Save as <c>PhotoViewer.SaveAs</c>, Download
-/// <c>PhotoViewer.Download</c> and Close <c>PhotoViewer.Close</c>. Open in Photos <c>PhotoViewer.OpenInPhotos</c>
-/// opens the default app, as the old click did.
+/// pointer, or back out to 1x. A mouse drag pans a zoomed photo, with the hand cursor. The toolbar has Save as
+/// <c>PhotoViewer.SaveAs</c>, Download <c>PhotoViewer.Download</c> and Close <c>PhotoViewer.Close</c>. Open in Photos
+/// <c>PhotoViewer.OpenInPhotos</c> opens the default app, as the old click did.
 /// </para>
 /// <para>
 /// Escape, Close or a click beside the photo closes the viewer. Focus then returns to the photo in the chat. The main
@@ -93,6 +95,7 @@ public sealed partial class PhotoViewer : UserControl
     private static readonly TimeSpan GrowTime   = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan ShrinkTime = TimeSpan.FromMilliseconds(200);
     private static readonly UISettings Ui       = new();
+    private static readonly nint HandCursor     = WindowInterop.LoadCursorW(0, PointerCursor.Hand);
 
     // Each open and close adds 1 to the run. Thus a shrink that ends after the viewer opens again changes nothing.
     private int _closeRun;
@@ -120,6 +123,11 @@ public sealed partial class PhotoViewer : UserControl
     // state when it starts.
     private Action<TimeSpan, bool>? _videoClosed;
     private (TimeSpan Position, bool Playing)? _closedAt;
+
+    // The last pointer position in the viewport during a mouse drag of the photo. The flag is true while an animation
+    // or a touch pan that started before the drag moves the view.
+    private Point? _dragFrom;
+    private bool _viewMoving;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PhotoViewer"/> class, which is hidden.
@@ -375,6 +383,7 @@ public sealed partial class PhotoViewer : UserControl
         // The close notes the position and the play state of the video before the shrink pauses it. FinishClose gives
         // them back.
         _closedAt = _video is { } video ? (video.Position, video.IsPlaying) : null;
+        EndDrag();
         if (animate && Shrink())
         {
             return;
@@ -420,6 +429,8 @@ public sealed partial class PhotoViewer : UserControl
         _messageId   = messageId;
         _returnFocus = returnFocus;
         _returnState = returnState == FocusState.Unfocused ? FocusState.Programmatic : returnState;
+        _viewMoving  = false;
+        EndDrag();
 
         string open = isVideo ? ChatCopy.OpenInDefaultApp : ChatCopy.OpenInPhotos;
         AutomationProperties.SetName(OpenInPhotosButton, open);
@@ -753,6 +764,7 @@ public sealed partial class PhotoViewer : UserControl
     private void OnPhotoDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         e.Handled = true;
+        EndDrag();
         if (Zoomer.ZoomFactor > 1.01f)
         {
             Zoomer.ChangeView(0, 0, 1);
@@ -762,6 +774,65 @@ public sealed partial class PhotoViewer : UserControl
         Point pointer = e.GetPosition(PhotoImage);
         Zoomer.ChangeView((pointer.X * 2) - (Zoomer.ViewportWidth / 2), (pointer.Y * 2) - (Zoomer.ViewportHeight / 2), 2);
     }
+
+    // A mouse drag pans a zoomed photo. Touch pans without this code. Pen input stays with the scroll viewer, so the
+    // two cannot pan at the same time. Capture keeps the drag when the pointer leaves the photo. The press is not
+    // handled, so a click and a double-click on the photo work as before.
+    private void OnPhotoPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        PointerPoint point = e.GetCurrentPoint(Zoomer);
+        if (e.Pointer.PointerDeviceType != PointerDeviceType.Mouse || !point.Properties.IsLeftButtonPressed
+            || !CanPan() || !PhotoImage.CapturePointer(e.Pointer))
+        {
+            return;
+        }
+
+        _dragFrom = point.Position;
+    }
+
+    // Each move pans by the distance from the last move. Thus a scroll by keys, wheel or resize during the drag stays.
+    // During a zoom animation, the move does not pan, because a pan stops the animation.
+    private void OnPhotoPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && CanPan())
+        {
+            PointerCursor.Show(HandCursor);
+        }
+
+        if (_dragFrom is not { } from)
+        {
+            return;
+        }
+
+        PointerPoint point = e.GetCurrentPoint(Zoomer);
+        if (!point.Properties.IsLeftButtonPressed)
+        {
+            EndDrag();
+            return;
+        }
+
+        e.Handled = true;
+        _dragFrom = point.Position;
+        if (!_viewMoving)
+        {
+            Zoomer.ChangeView(
+                Zoomer.HorizontalOffset - (point.Position.X - from.X),
+                Zoomer.VerticalOffset - (point.Position.Y - from.Y),
+                null,
+                disableAnimation: true);
+        }
+    }
+
+    // A release or a capture loss ends the drag. Another window can take the capture.
+    private void OnPhotoPointerEnded(object sender, PointerRoutedEventArgs e) => EndDrag();
+
+    private void EndDrag()
+    {
+        _dragFrom = null;
+        PhotoImage.ReleasePointerCaptures();
+    }
+
+    private bool CanPan() => Zoomer.ScrollableWidth > 0 || Zoomer.ScrollableHeight > 0;
 
     // A click beside the photo closes the viewer. A click on the photo does not, because its double-click zooms.
     private void OnZoomerTapped(object sender, TappedRoutedEventArgs e)
@@ -774,6 +845,9 @@ public sealed partial class PhotoViewer : UserControl
 
     private void OnZoomerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
+        // Only a move that starts before a drag sets the flag. The own pans of a drag must not stop the drag.
+        // ponytail: a wheel or key scroll during a drag stops short at the next pan. Mark the own pans if that matters.
+        _viewMoving = e.IsIntermediate && (_viewMoving || _dragFrom is null);
         if (e.IsIntermediate)
         {
             return;

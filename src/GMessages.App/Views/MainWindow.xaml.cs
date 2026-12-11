@@ -251,6 +251,9 @@ public sealed partial class MainWindow : UserControl
     /// <summary>Gets the Show in folder text of the download confirmation.</summary>
     public static string ShowInFolderText => ChatCopy.ShowInFolder;
 
+    /// <summary>Gets the Open text of the download confirmation.</summary>
+    public static string OpenText => ChatCopy.Open;
+
     /// <summary>
     /// Shows a photo in the viewer of the window, over both panes. See <see cref="PhotoViewer"/>.
     /// </summary>
@@ -281,13 +284,16 @@ public sealed partial class MainWindow : UserControl
         _ = PhotoViewer.ShowVideoAsync(part, messageId, name, returnFocus, returnState, start, play, frame, closed);
 
     /// <summary>
-    /// Shows the "Saved to Downloads" confirmation for a few seconds. Show in folder opens File Explorer on the file.
+    /// Shows the "Saved to Downloads" confirmation for a few seconds. Open opens the file in its default app. Show in
+    /// folder opens File Explorer on the file.
     /// </summary>
     /// <param name="path">The full path of the saved file.</param>
-    public void ShowDownloaded(string path)
+    /// <param name="canOpen">True to show Open. False for a type that the app never opens, such as a program.</param>
+    public void ShowDownloaded(string path, bool canOpen)
     {
-        _downloadedPath      = path;
-        DownloadedBar.IsOpen = true;
+        _downloadedPath                 = path;
+        DownloadedOpenButton.Visibility = canOpen ? Visibility.Visible : Visibility.Collapsed;
+        DownloadedBar.IsOpen            = true;
 
         if (_downloadedTimer is null)
         {
@@ -301,6 +307,18 @@ public sealed partial class MainWindow : UserControl
     }
 
     private void OnDownloadedTimerTick(DispatcherQueueTimer sender, object args) => DownloadedBar.IsOpen = false;
+
+    // The pointer or the focus is on the confirmation. Keep it open, so the person can get to its buttons.
+    private void OnDownloadedHeld(object sender, RoutedEventArgs e) => _downloadedTimer?.Stop();
+
+    private void OnDownloadedOpenClick(object sender, RoutedEventArgs e)
+    {
+        DownloadedBar.IsOpen = false;
+        if (_downloadedPath is { } path)
+        {
+            _ = MediaActions.OpenDownloadedAsync(path);
+        }
+    }
 
     private void OnShowInFolderClick(object sender, RoutedEventArgs e)
     {
@@ -754,15 +772,15 @@ public sealed partial class MainWindow : UserControl
     // here. A click on a blank part of the window can put the focus on an element out of the window tree, such as the
     // scroll layer that holds RootGrid. Its keys never reach OnRootPreviewKeyDown, so the window handles them too, if
     // no menu or dialog is open. The video player can hold the keyboard focus of Windows in a window that the app window
-    // owns, so Escape closes the viewer here too. In other cases, the key goes on to OnRootPreviewKeyDown, so no key
-    // runs 2 times.
+    // owns, so Escape closes the viewer here too. The help dialog does not always get the focus, so Escape closes it here
+    // too. In other cases, the key goes on to OnRootPreviewKeyDown, so no key runs 2 times.
     private void OnWindowKeyPressed(object? sender, KeyPressedEventArgs e)
     {
-        object? focused   = RootGrid.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
-        bool viewerEscape = e.Key == VirtualKey.Escape && PhotoViewer.IsOpen;
-        bool lostFocus    = focused is null || (!IsInWindowTree(focused) && !IsPopupOpen());
-        bool noXamlKey    = !e.IsOwnedWindow && RootGrid.XamlRoot is not null && lostFocus;
-        if (viewerEscape || noXamlKey)
+        object? focused    = RootGrid.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+        bool overlayEscape = e.Key == VirtualKey.Escape && (PhotoViewer.IsOpen || ShortcutDialog.IsOpen);
+        bool lostFocus     = focused is null || (!IsInWindowTree(focused) && !IsPopupOpen());
+        bool noXamlKey     = !e.IsOwnedWindow && RootGrid.XamlRoot is not null && lostFocus;
+        if (overlayEscape || noXamlKey)
         {
             e.Handled = HandleKey(e.Key);
         }
@@ -802,6 +820,13 @@ public sealed partial class MainWindow : UserControl
             }
 
             PhotoViewer.Close(animate: true);
+            return true;
+        }
+
+        // The help dialog does not always get the focus when it opens. Then Escape comes here, not to the dialog.
+        if (key == VirtualKey.Escape && ShortcutDialog.IsOpen && !UiHelpers.IsDown(VirtualKey.Menu))
+        {
+            ShortcutDialog.Hide();
             return true;
         }
 
