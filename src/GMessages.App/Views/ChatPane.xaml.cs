@@ -300,6 +300,11 @@ public sealed partial class ChatPane : UserControl
         // The Paste of the right-click menu of the message box also takes a copied picture or file.
         TextMenu.Attach(DraftBox, PasteMediaFromMenu);
 
+        // The message box marks drag events as handled. Thus the pane also takes the handled events, so files can drop
+        // on the box.
+        PaneGrid.AddHandler(DragOverEvent, new DragEventHandler(OnPaneDragOver), handledEventsToo: true);
+        PaneGrid.AddHandler(DropEvent, new DragEventHandler(OnPaneDrop), handledEventsToo: true);
+
         TypingBubble.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AnimateTypingDots(TypingBubble.Visibility == Visibility.Visible));
 
         // The events of the static settings hold the pane only while it is loaded. Thus they do not keep the pane of a
