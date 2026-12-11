@@ -19,7 +19,7 @@ using WinRT;
 namespace GMessages.App.Views;
 
 /// <summary>
-/// Handles the attachments of the compose area: the file pickers, the chips and the paste from the clipboard.
+/// Handles the attachments of the compose area: the file pickers, the chips, the paste from the clipboard and the drop of files.
 /// </summary>
 /// <remarks>
 /// This part of <see cref="ChatPane"/> holds the attachment members. ChatPane.xaml.cs holds the other members.
@@ -41,7 +41,8 @@ public sealed partial class ChatPane
             }
 
             chat.ClearAttachError();
-            await AttachFilesAsync(chat, files);
+            // The copy gives a .NET array. A variant cast of the list of the picker can fail under AOT.
+            await AttachFilesAsync(chat, (IStorageItem[])[.. files]);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -78,10 +79,12 @@ public sealed partial class ChatPane
         return await picker.PickMultipleFilesAsync();
     }
 
-    // Checks the size of each picked or pasted file, then adds the files as chips in order. The method reads only the
-    // header of a photo now, for its shape. A video also gets its thumbnail when Windows has one. Send reads the files.
-    private static async Task AttachFilesAsync(ChatViewModel chat, IReadOnlyList<StorageFile> files)
+    // Checks the size of each picked, pasted or dropped file, then adds the files as chips in order. Folders are
+    // skipped. The method reads only the header of a photo now, for its shape. A video also gets its thumbnail when
+    // Windows has one. Send reads the files.
+    private static async Task AttachFilesAsync(ChatViewModel chat, IReadOnlyList<IStorageItem> items)
     {
+        StorageFile[] files = [.. items.Where(i => i.IsOfType(StorageItemTypes.File)).Select(i => i.As<StorageFile>())];
         foreach (StorageFile file in files)
         {
             BasicProperties properties = await file.GetBasicPropertiesAsync();
@@ -96,7 +99,7 @@ public sealed partial class ChatPane
             chat.Attach(file.Name, mime, (long)properties.Size, () => file.OpenStreamForReadAsync(), width, height, thumbnail);
         }
 
-        AppLog.AttachmentsPicked(App.ShellLog, chat.ConversationId, files.Count, chat.Attachments.Count);
+        AppLog.AttachmentsPicked(App.ShellLog, chat.ConversationId, files.Length, chat.Attachments.Count);
     }
 
     // Gets the frame of a video that Explorer shows, for its chip. Null when Windows has only an icon or nothing.
@@ -218,6 +221,64 @@ public sealed partial class ChatPane
         _ = media ? AttachPastedAsync(chat, view) : PasteTextAsync(view);
     }
 
+    // Files from Explorer can drop anywhere on the pane. Other content, such as text, gets no drop. No drop occurs
+    // during a recording, as the attach button is hidden then. A drop waits until the picker or the last drop is done,
+    // so the size check of each file sees the files before it. When the message box already took the drop as text,
+    // such as the link of a browser picture, the pane does not also attach it.
+    private bool TakesDrop(DragEventArgs e) =>
+        Chat is { Voice.IsCapturing: false }
+        && !_picking
+        && e.DataView.Contains(StandardDataFormats.StorageItems)
+        && !(e.Handled && e.DataView.Contains(StandardDataFormats.Text));
+
+    private void OnPaneDragOver(object sender, DragEventArgs e)
+    {
+        if (TakesDrop(e))
+        {
+            e.AcceptedOperation = DataPackageOperation.Copy;
+            e.Handled           = true;
+        }
+    }
+
+    // Dropped files attach as picked files do. The deferral holds the source only while the pane gets the list of
+    // files, so the source does not wait for the thumbnails. The log names only the error type of a failure.
+    private async void OnPaneDrop(object sender, DragEventArgs e)
+    {
+        if (Chat is not { } chat || !TakesDrop(e))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _picking  = true;
+        try
+        {
+            IReadOnlyList<IStorageItem> items;
+            DragOperationDeferral deferral = e.GetDeferral();
+            try
+            {
+                items = await e.DataView.GetStorageItemsAsync();
+            }
+            finally
+            {
+                deferral.Complete();
+            }
+
+            chat.ClearAttachError();
+            await AttachFilesAsync(chat, items);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppLog.MediaFailed(App.ShellLog, "drop", chat.ConversationId, ex.GetType().Name);
+        }
+        finally
+        {
+            _picking = false;
+        }
+
+        DraftBox.Focus(FocusState.Programmatic);
+    }
+
     // In a test run, types the text of the hook over the selection.
     private async Task PasteTextAsync(DataPackageView view)
     {
@@ -238,8 +299,7 @@ public sealed partial class ChatPane
             chat.ClearAttachError();
             if (view.Contains(StandardDataFormats.StorageItems))
             {
-                IReadOnlyList<IStorageItem> items = await view.GetStorageItemsAsync();
-                await AttachFilesAsync(chat, (StorageFile[])[.. items.Where(i => i.IsOfType(StorageItemTypes.File)).Select(i => i.As<StorageFile>())]);
+                await AttachFilesAsync(chat, await view.GetStorageItemsAsync());
             }
             else if ((await PastedPictureAsync(view) ?? await PastedWebGifAsync(view, chat.Previews)) is { } picture)
             {
