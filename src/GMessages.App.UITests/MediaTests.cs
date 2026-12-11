@@ -564,6 +564,71 @@ public sealed partial class MediaTests : UiTest
     }
 
     /// <summary>
+    /// A file dragged from File Explorer onto the message box becomes an attachment chip.
+    /// </summary>
+    [TestMethod]
+    public async Task Drop_FromExplorer_AddsChip()
+    {
+        await OpenMediaChatAsync();
+
+        // The folder is in the data folder of the run, which the driver deletes after the test.
+        string folder = Path.Combine(App.DataDir, "gm-drop-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "dropme.png"), Png(40, 40, SplitColors));
+
+        // Only a window that was not open before is the test's window. Thus the test never moves or closes a window of the user.
+        // "/separate" opens a new window, not a tab in a window of the user.
+        AutomationElement desktop = App.Automation.GetDesktop();
+        var before                = desktop.FindAllChildren().Select(w => w.Properties.NativeWindowHandle.ValueOrDefault).ToHashSet();
+        System.Diagnostics.Process.Start("explorer.exe", $"/separate,\"{folder}\"")?.Dispose();
+        string title  = Path.GetFileName(folder);
+        Window? found = null;
+        Wait.Until(() => (found = desktop.FindAllChildren().FirstOrDefault(w => !before.Contains(w.Properties.NativeWindowHandle.ValueOrDefault)
+                && w.Properties.Name.ValueOrDefault?.Contains(title, StringComparison.Ordinal) == true)?.AsWindow()) is not null,
+            AppDriver.DefaultTimeout, () => "Explorer didn't open the folder in a new window.");
+        Window explorer = found!;
+
+        try
+        {
+            AutomationElement? item = null;
+            Wait.Until(() => (item = explorer.FindFirstDescendant(c => c.ByControlType(FlaUI.Core.Definitions.ControlType.ListItem))) is not null,
+                AppDriver.DefaultTimeout, () => "Explorer didn't show the file.");
+
+            AutomationElement draft      = App.Find("Chat.Draft");
+            System.Drawing.Rectangle box = draft.BoundingRectangle;
+            var dropPoint                = new System.Drawing.Point(box.Left + 40, box.Top + (box.Height / 2));
+            int appProcess               = draft.Properties.ProcessId.Value;
+
+            // Explorer must not cover the message box, or the drop lands in Explorer. A maximized window does not move.
+            // Explorer goes above the message box. When there is no room above, it goes to the left of the drop point.
+            const int ExplorerWidth  = 600;
+            const int ExplorerHeight = 360;
+            explorer.Patterns.Window.Pattern.SetWindowVisualState(FlaUI.Core.Definitions.WindowVisualState.Normal);
+            explorer.Patterns.Transform.Pattern.Resize(ExplorerWidth, ExplorerHeight);
+            bool roomAbove = box.Top - ExplorerHeight - 20 >= 0;
+            explorer.Patterns.Transform.Pattern.Move(roomAbove ? box.Left : Math.Max(0, dropPoint.X - ExplorerWidth - 20), roomAbove ? box.Top - ExplorerHeight - 20 : 0);
+            Wait.Until(() => App.Automation.FromPoint(dropPoint).Properties.ProcessId.ValueOrDefault == appProcess, AppDriver.DefaultTimeout,
+                () => $"Explorer still covers the message box at {dropPoint}.");
+
+            System.Drawing.Rectangle from = item!.BoundingRectangle;
+            Mouse.MoveTo(new System.Drawing.Point(from.Left + 20, from.Top + (from.Height / 2)));
+            Mouse.Down(FlaUI.Core.Input.MouseButton.Left);
+            PointerInput.DragTo(dropPoint);
+
+            // OLE sends DragOver only while the pointer rests on the target. The release must come after it.
+            Thread.Sleep(400);
+            Mouse.Up(FlaUI.Core.Input.MouseButton.Left);
+
+            App.Find("Chat.Attachment.1");
+            Assert.IsTrue(App.Find("Chat.Send").IsEnabled, "Send is off with a dropped file waiting.");
+        }
+        finally
+        {
+            explorer.Close();
+        }
+    }
+
+    /// <summary>
     /// Two picked files show as two chips. The remove button of a chip drops only that chip. With no chip left,
     /// Send turns off.
     /// </summary>
